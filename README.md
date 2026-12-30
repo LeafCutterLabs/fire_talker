@@ -23,7 +23,7 @@ Plug the flashed ESP32-S3 into any computer and it immediately enumerates using 
 
 ### ESP32-S3-Zero LED Status Guide
 
-![ESP32-S3-Zero LED Status Guide](media/led_status_guide.jpg)
+![ESP32-S3-Zero LED Status Guide](media/led_status_guide.png)
 
 - **Breathing Blue** — Searching / waiting for Fire TV remote
 - **Solid Dim Green** — Remote connected & ready
