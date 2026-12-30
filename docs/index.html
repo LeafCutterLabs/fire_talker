@@ -6,13 +6,14 @@
 <title>FireTalker ESP32-S3 — WebSerial Button Remapper</title>
 <style>
   :root {
-    --bg: #0f1115;
-    --panel: #161922;
-    --card: #1d222e;
-    --border: #2a3142;
+    --bg: #0d1117;
+    --panel: #151a22;
+    --card: #1c222d;
+    --border: #2a3242;
     --text: #eef1f7;
     --muted: #8b95aa;
-    --accent: #3b82f6;
+    --accent: #38bdf8;
+    --fire: #ff5c00;
     --green: #10b981;
     --amber: #f59e0b;
     --red: #ef4444;
@@ -109,11 +110,15 @@
   .rbtn.pressed .shape { fill: #065f46 !important; stroke: #34d399 !important; stroke-width: 2.5 !important; }
   .rbtn .lbl { fill: #dce2ee; font-size: 9px; font-weight: 600; text-anchor: middle; pointer-events: none; }
   .rbtn .sub { fill: #8fa0bf; font-size: 6.8px; text-anchor: middle; pointer-events: none; }
-  .rbtn.voice .shape { fill: #172554; stroke: #3b82f6; }
-  .rbtn.prime .shape { fill: #0b3a53; stroke: #00a8e1; }
-  .rbtn.netflix .shape { fill: #450a0a; stroke: #e50914; }
-  .rbtn.disney .shape { fill: #172554; stroke: #60a5fa; }
-  .rbtn.peacock .shape { fill: #3b0764; stroke: #c084fc; }
+  .rbtn.voice .shape { fill: #2596f3; stroke: #60b8ff; }
+  .rbtn.voice .lbl { fill: #ffffff; }
+  .rbtn.voice .sub { fill: #dbeafe; }
+  .rbtn.app .shape { fill: #20242d; stroke: #363d4d; }
+  .rbtn.app:hover .shape { fill: #2b3140; stroke: #64748b; }
+  .rbtn.power .shape { fill: #232732; stroke: #3a4152; }
+  .brand-word { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
+  .brand-word .fire { color: var(--fire); }
+  .brand-word .talker { color: #ffffff; }
 
   .editor-pane { display: flex; flex-direction: column; gap: 16px; }
   .editor-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
@@ -212,7 +217,14 @@
 <header>
   <div class="brand">
     <span class="brand-dot" id="connDot"></span>
-    <span>FireTalker ESP32-S3 Remapper</span>
+    <span class="brand-word"><span class="fire">Fire</span><span class="talker">Talker</span></span>
+    <svg width="24" height="22" viewBox="0 0 36 32" fill="none" aria-hidden="true">
+      <path d="M12.5 28C6.8 28 3 23.8 3 18.2c0-4.2 2.5-7.6 5.2-10.3.4 2.2 1.7 3.5 3.1 4.1-.5-4.4 1.3-8.6 5.1-11 .3 3.7 2.5 6.1 4.6 8.6 1.7 2.1 2.9 4.5 2.9 7.8 0 6.1-4.8 10.6-11.4 10.6Z" fill="#ff5c00"/>
+      <path d="M13 28c-3.1 0-5.2-2.2-5.2-5.3 0-2.5 1.6-4.5 3.2-6 .4 1.5 1.3 2.2 2.1 2.5.1-2.5 1.3-4.6 3.1-5.9.5 2.2 2 3.7 2.9 5.5.6 1.2.9 2.4.9 3.8 0 3.2-2.8 5.4-7 5.4Z" fill="#ffb703"/>
+      <path d="M23 11.5a11 11 0 0 1 0 12.5" stroke="#ffb703" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M26.8 8.5a15.5 15.5 0 0 1 0 18.5" stroke="#ff7a00" stroke-width="2.2" stroke-linecap="round"/>
+      <path d="M30.5 5.5a20 20 0 0 1 0 24.5" stroke="#ff5c00" stroke-width="2.2" stroke-linecap="round"/>
+    </svg>
     <span class="status-pill" id="connStatus">Not connected</span>
   </div>
   <div class="header-actions">
@@ -228,109 +240,128 @@
 
 <main>
   <section class="panel remote-pane">
-    <svg class="remote-svg" viewBox="0 0 220 535" id="remoteSvg">
-      <rect x="18" y="10" width="184" height="515" rx="34" fill="#181b22" stroke="#313849" stroke-width="2" />
-      <circle cx="110" cy="28" r="2.5" fill="#4b5563" />
+    <svg class="remote-svg" viewBox="0 0 220 565" id="remoteSvg">
+      <!-- Matte-black Fire TV remote body -->
+      <rect x="20" y="10" width="180" height="545" rx="34" fill="#1b1e26" stroke="#32394a" stroke-width="2" />
+      <!-- Mic pinhole -->
+      <rect x="108" y="24" width="4" height="10" rx="2" fill="#0d0f14" stroke="#3f4759" stroke-width="0.8" />
 
-      <g class="rbtn voice" data-btn="VOICE">
-        <circle class="shape" cx="110" cy="68" r="22" />
-        <text class="lbl" x="110" y="66">VOICE</text>
-        <text class="sub" x="110" y="77" data-sub="VOICE"></text>
+      <!-- POWER (visual reference, IR-only on Fire TV remote) -->
+      <g class="rbtn power" style="cursor:default;opacity:0.8;" title="Power (IR button)">
+        <circle class="shape" cx="56" cy="48" r="14" />
+        <path d="M56 41.5v5.5M52.3 43.8a5.5 5.5 0 1 0 7.4 0" fill="none" stroke="#dce2ee" stroke-width="1.6" stroke-linecap="round" pointer-events="none"/>
       </g>
 
-      <circle cx="110" cy="166" r="56" fill="#14171e" stroke="#2c3344" stroke-width="1.5" />
+      <!-- VOICE (Blue Mic Button) -->
+      <g class="rbtn voice" data-btn="VOICE">
+        <circle class="shape" cx="110" cy="70" r="20" />
+        <path d="M110 56.5a3.2 3.2 0 0 0-3.2 3.2v3.6a3.2 3.2 0 0 0 6.4 0v-3.6a3.2 3.2 0 0 0-3.2-3.2Zm-5.5 6.8a5.5 5.5 0 0 0 11 0m-5.5 5.5v2.2m-2.8 0h5.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/>
+        <text class="sub" x="110" y="85" data-sub="VOICE"></text>
+      </g>
+
+      <!-- D-PAD RING -->
+      <circle cx="110" cy="164" r="56" fill="#14171e" stroke="#2c3344" stroke-width="1.5" />
       <g class="rbtn" data-btn="UP">
-        <path class="shape" d="M 86 116 A 54 54 0 0 1 134 116 L 124 140 A 28 28 0 0 0 96 140 Z" />
-        <text class="lbl" x="110" y="131">▲</text>
+        <path class="shape" d="M 86 114 A 54 54 0 0 1 134 114 L 124 138 A 28 28 0 0 0 96 138 Z" />
+        <text class="lbl" x="110" y="129">▲</text>
       </g>
       <g class="rbtn" data-btn="DOWN">
-        <path class="shape" d="M 134 216 A 54 54 0 0 1 86 216 L 96 192 A 28 28 0 0 0 124 192 Z" />
-        <text class="lbl" x="110" y="209">▼</text>
+        <path class="shape" d="M 134 214 A 54 54 0 0 1 86 214 L 96 190 A 28 28 0 0 0 124 190 Z" />
+        <text class="lbl" x="110" y="207">▼</text>
       </g>
       <g class="rbtn" data-btn="LEFT">
-        <path class="shape" d="M 60 190 A 54 54 0 0 1 60 142 L 84 152 A 28 28 0 0 0 84 180 Z" />
-        <text class="lbl" x="70" y="170">◀</text>
+        <path class="shape" d="M 60 188 A 54 54 0 0 1 60 140 L 84 150 A 28 28 0 0 0 84 178 Z" />
+        <text class="lbl" x="70" y="168">◀</text>
       </g>
       <g class="rbtn" data-btn="RIGHT">
-        <path class="shape" d="M 160 142 A 54 54 0 0 1 160 190 L 136 180 A 28 28 0 0 0 136 152 Z" />
-        <text class="lbl" x="150" y="170">▶</text>
+        <path class="shape" d="M 160 140 A 54 54 0 0 1 160 188 L 136 178 A 28 28 0 0 0 136 150 Z" />
+        <text class="lbl" x="150" y="168">▶</text>
       </g>
       <g class="rbtn" data-btn="SELECT">
-        <circle class="shape" cx="110" cy="166" r="24" />
-        <text class="lbl" x="110" y="165">OK</text>
-        <text class="sub" x="110" y="176" data-sub="SELECT"></text>
+        <circle class="shape" cx="110" cy="164" r="24" />
+        <text class="lbl" x="110" y="163">OK</text>
+        <text class="sub" x="110" y="174" data-sub="SELECT"></text>
       </g>
 
+      <!-- BACK / HOME / MENU -->
       <g class="rbtn" data-btn="BACK">
-        <circle class="shape" cx="56" cy="254" r="18" />
-        <text class="lbl" x="56" y="253">↩</text>
-        <text class="sub" x="56" y="264" data-sub="BACK"></text>
+        <circle class="shape" cx="56" cy="252" r="18" />
+        <text class="lbl" x="56" y="251">↩</text>
+        <text class="sub" x="56" y="262" data-sub="BACK"></text>
       </g>
       <g class="rbtn" data-btn="HOME">
-        <circle class="shape" cx="110" cy="254" r="18" />
-        <text class="lbl" x="110" y="253">⌂</text>
-        <text class="sub" x="110" y="264" data-sub="HOME"></text>
+        <circle class="shape" cx="110" cy="252" r="18" />
+        <text class="lbl" x="110" y="251">⌂</text>
+        <text class="sub" x="110" y="262" data-sub="HOME"></text>
       </g>
       <g class="rbtn" data-btn="MENU">
-        <circle class="shape" cx="164" cy="254" r="18" />
-        <text class="lbl" x="164" y="253">≡</text>
-        <text class="sub" x="164" y="264" data-sub="MENU"></text>
+        <circle class="shape" cx="164" cy="252" r="18" />
+        <text class="lbl" x="164" y="251">≡</text>
+        <text class="sub" x="164" y="262" data-sub="MENU"></text>
       </g>
 
+      <!-- REWIND / PLAY_PAUSE / FAST_FORWARD -->
       <g class="rbtn" data-btn="REWIND">
-        <circle class="shape" cx="56" cy="304" r="18" />
-        <text class="lbl" x="56" y="303">⏪</text>
-        <text class="sub" x="56" y="314" data-sub="REWIND"></text>
+        <circle class="shape" cx="56" cy="302" r="18" />
+        <path d="M55.5 294.5l-5.5 4 5.5 4v-8Zm6 0l-5.5 4 5.5 4v-8Z" fill="#dce2ee" pointer-events="none"/>
+        <text class="sub" x="56" y="313" data-sub="REWIND"></text>
       </g>
       <g class="rbtn" data-btn="PLAY_PAUSE">
-        <circle class="shape" cx="110" cy="304" r="18" />
-        <text class="lbl" x="110" y="303">⏯</text>
-        <text class="sub" x="110" y="314" data-sub="PLAY_PAUSE"></text>
+        <circle class="shape" cx="110" cy="302" r="18" />
+        <path d="M104 294.5l6 4-6 4v-8Zm8.5 0h2v8h-2v-8Zm3.5 0h2v8h-2v-8Z" fill="#dce2ee" pointer-events="none"/>
+        <text class="sub" x="110" y="313" data-sub="PLAY_PAUSE"></text>
       </g>
       <g class="rbtn" data-btn="FAST_FORWARD">
-        <circle class="shape" cx="164" cy="304" r="18" />
-        <text class="lbl" x="164" y="303">⏩</text>
-        <text class="sub" x="164" y="314" data-sub="FAST_FORWARD"></text>
+        <circle class="shape" cx="164" cy="302" r="18" />
+        <path d="M158.5 294.5l5.5 4-5.5 4v-8Zm6 0l5.5 4-5.5 4v-8Z" fill="#dce2ee" pointer-events="none"/>
+        <text class="sub" x="164" y="313" data-sub="FAST_FORWARD"></text>
       </g>
 
+      <!-- MUTE (left) / VOL+ & VOL- ROCKER (center) / TV_GUIDE (right) — exact B0CJZFM5NB layout -->
+      <g class="rbtn" data-btn="MUTE">
+        <circle class="shape" cx="56" cy="356" r="18" />
+        <path d="M48.5 353.5h3l4-3.5v12l-4-3.5h-3v-5Zm10 0.5l4 4m0-4l-4 4" fill="none" stroke="#dce2ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+      <rect x="94" y="338" width="32" height="74" rx="16" fill="#161920" stroke="#313849" stroke-width="1.2" />
       <g class="rbtn" data-btn="VOL_UP">
-        <rect class="shape" x="40" y="340" width="32" height="34" rx="10" />
-        <text class="lbl" x="56" y="360">VOL+</text>
+        <path class="shape" d="M 95 354 A 15 15 0 0 1 125 354 L 125 374 L 95 374 Z" />
+        <text class="lbl" x="110" y="362" style="font-size:13px;">+</text>
       </g>
       <g class="rbtn" data-btn="VOL_DOWN">
-        <rect class="shape" x="40" y="378" width="32" height="34" rx="10" />
-        <text class="lbl" x="56" y="398">VOL−</text>
-      </g>
-      <g class="rbtn" data-btn="MUTE">
-        <circle class="shape" cx="110" cy="360" r="18" />
-        <text class="lbl" x="110" y="363">🔇</text>
+        <path class="shape" d="M 95 376 L 125 376 L 125 396 A 15 15 0 0 1 95 396 Z" />
+        <text class="lbl" x="110" y="397" style="font-size:13px;">−</text>
       </g>
       <g class="rbtn" data-btn="TV_GUIDE">
-        <circle class="shape" cx="164" cy="360" r="18" />
-        <text class="lbl" x="164" y="359">TV</text>
-        <text class="sub" x="164" y="370" data-sub="TV_GUIDE"></text>
+        <circle class="shape" cx="164" cy="356" r="18" />
+        <path d="M158 350.5h12v7.5h-12v-7.5Zm3.5-3.2l2.5 3.2 2.5-3.2" fill="none" stroke="#dce2ee" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+        <text class="sub" x="164" y="368" data-sub="TV_GUIDE"></text>
       </g>
 
-      <g class="rbtn prime" data-btn="APP_PRIME">
-        <rect class="shape" x="38" y="428" width="68" height="32" rx="8" />
-        <text class="lbl" x="72" y="443">PRIME</text>
-        <text class="sub" x="72" y="454" data-sub="APP_PRIME"></text>
+      <!-- 2x2 App Shortcut Buttons -->
+      <g class="rbtn app" data-btn="APP_PRIME">
+        <rect class="shape" x="40" y="428" width="66" height="28" rx="11" />
+        <text class="lbl" x="73" y="440">APP 1</text>
+        <text class="sub" x="73" y="451" data-sub="APP_PRIME"></text>
       </g>
-      <g class="rbtn netflix" data-btn="APP_NETFLIX">
-        <rect class="shape" x="114" y="428" width="68" height="32" rx="8" />
-        <text class="lbl" x="148" y="443">NETFLIX</text>
-        <text class="sub" x="148" y="454" data-sub="APP_NETFLIX"></text>
+      <g class="rbtn app" data-btn="APP_NETFLIX">
+        <rect class="shape" x="114" y="428" width="66" height="28" rx="11" />
+        <text class="lbl" x="147" y="440">APP 2</text>
+        <text class="sub" x="147" y="451" data-sub="APP_NETFLIX"></text>
       </g>
-      <g class="rbtn disney" data-btn="APP_DISNEY">
-        <rect class="shape" x="38" y="468" width="68" height="32" rx="8" />
-        <text class="lbl" x="72" y="483">DISNEY+</text>
-        <text class="sub" x="72" y="494" data-sub="APP_DISNEY"></text>
+      <g class="rbtn app" data-btn="APP_DISNEY">
+        <rect class="shape" x="40" y="464" width="66" height="28" rx="11" />
+        <text class="lbl" x="73" y="476">APP 3</text>
+        <text class="sub" x="73" y="487" data-sub="APP_DISNEY"></text>
       </g>
-      <g class="rbtn peacock" data-btn="APP_PEACOCK">
-        <rect class="shape" x="114" y="468" width="68" height="32" rx="8" />
-        <text class="lbl" x="148" y="483">PEACOCK</text>
-        <text class="sub" x="148" y="494" data-sub="APP_PEACOCK"></text>
+      <g class="rbtn app" data-btn="APP_PEACOCK">
+        <rect class="shape" x="114" y="464" width="66" height="28" rx="11" />
+        <text class="lbl" x="147" y="476">APP 4</text>
+        <text class="sub" x="147" y="487" data-sub="APP_PEACOCK"></text>
       </g>
+
+      <!-- Subtle bottom mark -->
+      <text x="110" y="528" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" letter-spacing="0.5" pointer-events="none">fire tv</text>
+      <path d="M96 535 Q110 542 124 535" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/>
     </svg>
     <div class="pane-hint">
       Click any button to remap it.<br/>
