@@ -16,10 +16,10 @@ Plug the flashed ESP32-S3 into any computer and it immediately enumerates using 
 
 ## Supported Devices & Pre-Compiled Firmware
 
-| Device | Photo | Features | Pre-Compiled Binary (flash at `0x0`) | Build from Source |
-| --- | :---: | --- | --- | --- |
-| **Waveshare ESP32-S3-Zero** | <img src="media/waveshare_esp32s3_zero.jpg" width="220" alt="Waveshare ESP32-S3-Zero" /> | Ultra-compact dongle, onboard **WS2812 RGB status LED** on `GPIO21` (no PSRAM required) | [fire_talker_esp32s3_zero.bin](firmware/fire_talker_esp32s3_zero.bin) (770 KB) | `.\hardware\esp32s3_dongle\build_s3_zero.cmd flash` |
-| **LILYGO T-Display-S3 AMOLED** | <img src="media/lilygo_tdisplay_s3_amoled.jpg" width="220" alt="LILYGO T-Display-S3 AMOLED" /> | Live **240×536 AMOLED** connection status, button press & Opus frame counter display (8 MB Octal PSRAM) | [fire_talker_lilygo_tdisplay_s3_amoled.bin](firmware/fire_talker_lilygo_tdisplay_s3_amoled.bin) (786 KB) | `.\hardware\esp32s3_dongle\build.cmd flash` |
+| Waveshare ESP32-S3-Zero | LILYGO T-Display-S3 AMOLED |
+| :---: | :---: |
+| <img src="media/waveshare_esp32s3_zero.jpg" width="380" alt="Waveshare ESP32-S3-Zero" /> | <img src="media/lilygo_tdisplay_s3_amoled.jpg" width="380" alt="LILYGO T-Display-S3 AMOLED" /> |
+| **[Download Firmware (.bin)](firmware/fire_talker_esp32s3_zero.bin)** · [Build from Source](hardware/esp32s3_dongle/build_s3_zero.cmd) | **[Download Firmware (.bin)](firmware/fire_talker_lilygo_tdisplay_s3_amoled.bin)** · [Build from Source](hardware/esp32s3_dongle/build.cmd) |
 
 ### ESP32-S3-Zero LED Status Guide
 
