@@ -95,9 +95,16 @@ static void led_and_button_task(void *arg) {
                         g = 16;
                         break;
                     case APP_LED_MIC_LIVE:
-                        /* Bright red during active voice recording */
+                        /* Bright red during active push-to-talk recording */
                         r = 56;
                         break;
+                    case APP_LED_MIC_LATCHED: {
+                        /* Pulsing red while hands-free mic is latched ON */
+                        int step = phase % 16;
+                        int level = (step < 8) ? step : (16 - step);
+                        r = (uint8_t)(10 + level * 6);
+                        break;
+                    }
                     case APP_LED_ERROR:
                         /* Purple on error */
                         r = 32;

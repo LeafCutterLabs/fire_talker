@@ -27,7 +27,8 @@ Plug the flashed ESP32-S3 into any computer and it immediately enumerates using 
 
 - **Breathing Blue** — Searching / waiting for Fire TV remote
 - **Solid Dim Green** — Remote connected & ready
-- **Bright Red** — Voice button held (active mic recording)
+- **Bright Red (solid)** — Voice button held (push-to-talk dictation)
+- **Pulsing Red** — Hands-free mic latched ON (double-press Voice or Toggle Mic button)
 - **Quick Cyan Flash** — Button pressed
 - **Quick White Flash** — Keymap saved via WebSerial
 - **Purple Flash** — Clearing BLE bonds (hold **BOOT** for 2 seconds) or error
@@ -69,8 +70,9 @@ Hold **BOOT** while plugging your ESP32-S3 into USB (or hold **BOOT**, tap **RST
    - *(To pair a different remote later, hold the ESP32's **BOOT** button for 2 seconds to clear bonds.)*
 
 ### 3. Use It Anywhere (Zero Drivers, Zero PC Install)
-- Select **`FireTalker Remote Mic`** as your microphone in any app (such as `speed_speek`, Discord, or OS dictation).
-- By default, holding **Voice** activates the remote mic and holds **`Alt+Win`** so dictation apps trigger automatically.
+- Select **`FireTalker Remote Mic`** as your microphone in any app (such as `speed_speek`, Gemini Live, Discord, or OS dictation).
+- **Push-to-talk:** Hold **Voice** to stream the remote mic + hold **`Alt+Win`** (auto-triggers dictation apps).
+- **Hands-free live chat:** **Double-press Voice** (or assign any button to **Toggle Remote Mic** in the WebSerial configurator) to latch the remote mic **ON** continuously (without holding `Alt+Win`) with automatic keepalive—tap **Voice** again to turn it off.
 
 ---
 

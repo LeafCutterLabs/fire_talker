@@ -227,6 +227,10 @@ static void render_ui(void) {
         c_banner = rgb565_be(210, 35, 45);
         st_title = "MIC LIVE";
         st_sub   = "STREAMING 16KHZ USB";
+    } else if (st == APP_LED_MIC_LATCHED) {
+        c_banner = rgb565_be(190, 24, 93);
+        st_title = "MIC LATCHED";
+        st_sub   = "HANDS-FREE 16KHZ LIVE";
     } else if (st == APP_LED_ERROR) {
         c_banner = rgb565_be(180, 90, 20);
         st_title = "ERROR";

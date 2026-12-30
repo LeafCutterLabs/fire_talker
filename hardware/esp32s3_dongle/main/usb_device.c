@@ -293,7 +293,7 @@ static void cdc_handle_cmd(const char *line) {
         int parsed = sscanf(line + 4, "%31s %u %u %u %u %u %u",
                             name, &type, &mod1, &key1, &hold, &mod2, &key2);
         ft_button_id_t btn = keymap_button_from_name(name);
-        if (parsed == 7 && btn != FT_BTN_NONE && type <= FT_ACT_KBD_SEQ) {
+        if (parsed == 7 && btn != FT_BTN_NONE && type <= FT_ACT_MIC_TOGGLE) {
             ft_binding_t b = {
                 .type = (uint8_t)type,
                 .mod1 = (uint8_t)mod1,
@@ -374,6 +374,9 @@ static void execute_binding_press(ft_button_id_t btn) {
                 vTaskDelay(pdMS_TO_TICKS(30));
                 send_kbd_tap(b->mod2, b->key2);
             }
+            break;
+        case FT_ACT_MIC_TOGGLE:
+            ble_fire_remote_toggle_mic_latch();
             break;
         default:
             break;

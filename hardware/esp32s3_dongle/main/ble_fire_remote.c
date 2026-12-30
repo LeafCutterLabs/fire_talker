@@ -2,6 +2,9 @@
 
 #include <string.h>
 #include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include "nimble/nimble_port.h"
@@ -43,6 +46,13 @@ static int s_report_count = 0;
 static int s_disc_idx = 0;
 static uint16_t s_mic_val_handle = 0;
 static bool s_voice_down = false;
+static volatile bool s_mic_latched = false;
+static bool s_suppress_voice_release = false;
+static int64_t s_last_voice_down_us = 0;
+static volatile int64_t s_last_audio_rx_us = 0;
+
+#define DOUBLE_PRESS_WINDOW_US 450000 /* 450 ms double-tap window */
+#define MIC_KEEPALIVE_IDLE_US  900000 /* Re-enable 0xF2 if Opus pauses >900 ms while latched */
 
 static void start_scan(void);
 static void discover_next_report_descriptors(void);
@@ -259,7 +269,8 @@ static void handle_notify(uint16_t attr_handle, const uint8_t *data, size_t len)
     }
 
     if (report_id == REPORT_AUDIO) {
-        if (s_voice_down) {
+        if (s_voice_down || s_mic_latched) {
+            s_last_audio_rx_us = esp_timer_get_time();
             opus_bridge_feed_opus(data, len);
         }
         return;
@@ -271,6 +282,40 @@ static void handle_notify(uint16_t attr_handle, const uint8_t *data, size_t len)
         bool voice_pressed = (s0 == VOICE_USAGE || s1 == VOICE_USAGE);
         if (voice_pressed && !s_voice_down) {
             s_voice_down = true;
+            int64_t now = esp_timer_get_time();
+
+            /* If already latched hands-free, tapping Voice turns latch OFF */
+            if (s_mic_latched) {
+                s_mic_latched = false;
+                s_suppress_voice_release = true;
+                set_remote_mic(false);
+                amoled_ui_set_button("VOICE");
+                amoled_ui_log("MIC LATCH OFF");
+                app_set_led_state(APP_LED_CONNECTED);
+                usb_hid_voice_state(false);
+                s_last_voice_down_us = 0;
+                return;
+            }
+
+            /* Double-press Voice within 450 ms -> latch mic ON hands-free (no Alt+Win) */
+            if (s_last_voice_down_us > 0 && (now - s_last_voice_down_us) < DOUBLE_PRESS_WINDOW_US) {
+                s_mic_latched = true;
+                s_suppress_voice_release = true;
+                s_last_voice_down_us = 0;
+                s_last_audio_rx_us = now;
+                opus_bridge_reset();
+                set_remote_mic(true);
+                amoled_ui_set_button("VOICE");
+                amoled_ui_log("MIC LATCHED (LIVE)");
+                app_set_led_state(APP_LED_MIC_LATCHED);
+                usb_hid_voice_state(false);
+                return;
+            }
+
+            /* Normal single press & hold (push-to-talk) */
+            s_last_voice_down_us = now;
+            s_suppress_voice_release = false;
+            s_last_audio_rx_us = now;
             opus_bridge_reset();
             set_remote_mic(true);
             amoled_ui_set_button("VOICE");
@@ -281,10 +326,16 @@ static void handle_notify(uint16_t attr_handle, const uint8_t *data, size_t len)
         }
         if (!voice_pressed && s_voice_down) {
             s_voice_down = false;
-            set_remote_mic(false);
-            amoled_ui_log("VOICE UP (0XF2=0)");
-            app_set_led_state(APP_LED_CONNECTED);
-            usb_hid_voice_state(false);
+            if (s_suppress_voice_release) {
+                s_suppress_voice_release = false;
+                return;
+            }
+            if (!s_mic_latched) {
+                set_remote_mic(false);
+                amoled_ui_log("VOICE UP (0XF2=0)");
+                app_set_led_state(APP_LED_CONNECTED);
+                usb_hid_voice_state(false);
+            }
             return;
         }
     }
@@ -343,6 +394,8 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
             amoled_ui_log("BLE DISCONN (%d)", event->disconnect.reason);
             s_conn_handle = BLE_HS_CONN_HANDLE_NONE;
             s_voice_down = false;
+            s_mic_latched = false;
+            s_suppress_voice_release = false;
             usb_hid_release_all();
             app_set_led_state(APP_LED_SCANNING);
             start_scan();
@@ -396,6 +449,44 @@ void ble_fire_remote_clear_bonds_and_scan(void) {
     }
 }
 
+static void mic_keepalive_task(void *param) {
+    (void)param;
+    while (1) {
+        vTaskDelay(pdMS_TO_TICKS(300));
+        if (s_mic_latched && s_conn_handle != BLE_HS_CONN_HANDLE_NONE && s_mic_val_handle != 0) {
+            int64_t now = esp_timer_get_time();
+            if ((now - s_last_audio_rx_us) > MIC_KEEPALIVE_IDLE_US) {
+                s_last_audio_rx_us = now;
+                ESP_LOGI(TAG, "Mic latch keepalive: re-sending 0xF2=1");
+                set_remote_mic(true);
+            }
+        }
+    }
+}
+
+bool ble_fire_remote_is_mic_latched(void) {
+    return s_mic_latched;
+}
+
+void ble_fire_remote_toggle_mic_latch(void) {
+    if (s_conn_handle == BLE_HS_CONN_HANDLE_NONE) {
+        return;
+    }
+    if (s_mic_latched) {
+        s_mic_latched = false;
+        set_remote_mic(false);
+        amoled_ui_log("MIC LATCH OFF");
+        app_set_led_state(APP_LED_CONNECTED);
+    } else {
+        s_mic_latched = true;
+        s_last_audio_rx_us = esp_timer_get_time();
+        opus_bridge_reset();
+        set_remote_mic(true);
+        amoled_ui_log("MIC LATCHED (LIVE)");
+        app_set_led_state(APP_LED_MIC_LATCHED);
+    }
+}
+
 void ble_fire_remote_init(void) {
     ESP_ERROR_CHECK(nimble_port_init());
     ble_hs_cfg.sync_cb = on_sync;
@@ -407,4 +498,5 @@ void ble_fire_remote_init(void) {
     ble_store_config_init();
     ble_svc_gap_init();
     nimble_port_freertos_init(nimble_host_task);
+    xTaskCreate(mic_keepalive_task, "mic_keep", 2560, NULL, 2, NULL);
 }

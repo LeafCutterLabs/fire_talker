@@ -12,6 +12,7 @@ typedef enum {
     APP_LED_SCANNING = 0,
     APP_LED_CONNECTED,
     APP_LED_MIC_LIVE,
+    APP_LED_MIC_LATCHED,
     APP_LED_ERROR,
 } app_led_state_t;
 
@@ -61,6 +62,7 @@ typedef enum {
     FT_ACT_KBD = 1,
     FT_ACT_CONSUMER = 2,
     FT_ACT_KBD_SEQ = 3,
+    FT_ACT_MIC_TOGGLE = 4,
 } ft_action_type_t;
 
 typedef struct {
@@ -89,6 +91,8 @@ void usb_hid_release_all(void);
 /* BLE NimBLE Central for Amazon Fire TV Voice Remote */
 void ble_fire_remote_init(void);
 void ble_fire_remote_clear_bonds_and_scan(void);
+void ble_fire_remote_toggle_mic_latch(void);
+bool ble_fire_remote_is_mic_latched(void);
 
 #ifdef __cplusplus
 }

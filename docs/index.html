@@ -359,6 +359,7 @@
         <option value="1">Keyboard Key / Shortcut</option>
         <option value="2">Media / Volume Control (Consumer HID)</option>
         <option value="3">2-Step Shortcut Sequence (e.g. Ctrl+A then Ctrl+C)</option>
+        <option value="4">Toggle Remote Mic (Hands-Free Chat)</option>
         <option value="0">Disabled (Do Nothing)</option>
       </select>
     </div>
@@ -539,6 +540,7 @@ function formatBinding(b) {
   if (b.type === 1) return formatCombo(b.mod1, b.key1);
   if (b.type === 2) return CONSUMER_NAME[b.key1] || ("Media 0x" + b.key1.toString(16));
   if (b.type === 3) return formatCombo(b.mod1, b.key1) + ", " + formatCombo(b.mod2, b.key2);
+  if (b.type === 4) return "Toggle Mic (Hands-Free)";
   return "—";
 }
 
@@ -612,6 +614,7 @@ function getModChecks(step) {
 function readBindingFromUI() {
   const type = Number($("actionType").value);
   if (type === 0) return { type: 0, mod1: 0, key1: 0, hold: 0, mod2: 0, key2: 0 };
+  if (type === 4) return { type: 4, mod1: 0, key1: 0, hold: 0, mod2: 0, key2: 0 };
   if (type === 2) return { type: 2, mod1: 0, key1: Number($("consumerSelect").value), hold: 0, mod2: 0, key2: 0 };
   if (type === 3) {
     return {
