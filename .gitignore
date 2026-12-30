@@ -1,0 +1,24 @@
+# Python & virtualenvs
+software/.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local personal config, BLE bond keys & test audio recordings
+software/config.json
+software/bumble_keys.json
+media/*.wav
+media/*.bin
+
+# Local workspace / agent state & template files
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+PROJECT_STATE.md
+docs/3D_PRINT_DFM.md
+docs/IDEAS.md
+docs/PCB_DESIGN.md
+docs/usage-2026-12-24.md
+.DS_Store
+Thumbs.db
