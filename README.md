@@ -2,19 +2,19 @@
 
 **ESP32-S3 firmware that turns an Amazon Fire TV / Fire Stick Voice Remote into a plug-and-play USB Microphone and USB Keyboard/Media controller—with zero drivers and zero PC software.**
 
-Plug the flashed ESP32-S3 into Windows, macOS, or Linux and it immediately appears as:
+Plug a flashed ESP32-S3 into Windows, macOS, or Linux and it immediately appears as:
 - **USB Microphone (`FireTalker Remote Mic`)** — decodes the remote's onboard 16 kHz Opus microphone over BLE directly on the ESP32-S3 and streams standard UAC 1.0 PCM audio over USB.
 - **USB HID Keyboard & Media Controller (`FireTalker HID`)** — sends customizable keystrokes, shortcuts, and media controls.
-- **WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard flash (ready for GitHub Pages).
+- **WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard NVS flash (ready for GitHub Pages).
 
 ---
 
-## Supported Boards (Two Separate Firmware Targets)
+## Supported Devices & Pre-Compiled Firmware
 
-| Board | Features | Build & Flash Script |
-| --- | --- | --- |
-| **Waveshare ESP32-S3-Zero** | Compact dongle, onboard WS2812 RGB status LED on GPIO21 (no PSRAM) | `.\hardware\esp32s3_dongle\build_s3_zero.cmd flash` |
-| **LILYGO T-Display-S3 AMOLED** | Live 240x536 AMOLED status & button log display (8 MB Octal PSRAM) | `.\hardware\esp32s3_dongle\build.cmd flash` |
+| Device | Photo | Features | Pre-Compiled Binary (flash at `0x0`) | Build from Source |
+| --- | :---: | --- | --- | --- |
+| **Waveshare ESP32-S3-Zero** | <img src="media/waveshare_esp32s3_zero.jpg" width="220" alt="Waveshare ESP32-S3-Zero" /> | Ultra-compact dongle, onboard **WS2812 RGB status LED** on `GPIO21` (no PSRAM required) | [fire_talker_esp32s3_zero.bin](firmware/fire_talker_esp32s3_zero.bin) (770 KB) | `.\hardware\esp32s3_dongle\build_s3_zero.cmd flash` |
+| **LILYGO T-Display-S3 AMOLED** | <img src="media/lilygo_tdisplay_s3_amoled.jpg" width="220" alt="LILYGO T-Display-S3 AMOLED" /> | Live **240×536 AMOLED** connection status, button press & Opus frame counter display (8 MB Octal PSRAM) | [fire_talker_lilygo_tdisplay_s3_amoled.bin](firmware/fire_talker_lilygo_tdisplay_s3_amoled.bin) (786 KB) | `.\hardware\esp32s3_dongle\build.cmd flash` |
 
 ### ESP32-S3-Zero LED Status Colors
 - **Breathing Blue** — Searching / waiting for Fire TV remote
@@ -26,23 +26,38 @@ Plug the flashed ESP32-S3 into Windows, macOS, or Linux and it immediately appea
 
 ---
 
+## WebSerial Button Remapper
+
+Remap any button on the Fire TV remote directly in **Google Chrome** or **Microsoft Edge**—no Python, no local server, and no drivers. Changes are saved straight into the ESP32-S3's onboard flash so they travel with the dongle to any computer.
+
+![FireTalker WebSerial Configurator](media/web_configurator.png)
+
+- **Open locally:** Double-click [`docs/index.html`](docs/index.html) in Chrome or Edge.
+- **Or via GitHub Pages:** Enable Pages from `main` → `/docs`.
+- Click **Connect ESP32-S3**, pick the FireTalker COM port, click any button (or press it on the remote to highlight it live), record a shortcut / pick a media key / build a 2-step sequence, and click **Save to ESP32 Flash**.
+
+---
+
 ## Quick Start
 
-### 1. Flash Your ESP32-S3
-Hold **BOOT** while plugging the ESP32-S3 into USB, then run the script for your board (requires ESP-IDF v5.3.2):
+### 1. Flash a Pre-Compiled Binary (No ESP-IDF Needed)
+Hold **BOOT** while plugging your ESP32-S3 into USB (or hold **BOOT**, tap **RST**, release **BOOT**), then flash the single merged `.bin` at offset `0x0`:
+
 - **Waveshare ESP32-S3-Zero:**
-  ```powershell
-  .\hardware\esp32s3_dongle\build_s3_zero.cmd flash
+  ```bash
+  esptool.py --chip esp32s3 -b 460800 write_flash 0x0 firmware/fire_talker_esp32s3_zero.bin
   ```
 - **LILYGO T-Display-S3 AMOLED:**
-  ```powershell
-  .\hardware\esp32s3_dongle\build.cmd flash
+  ```bash
+  esptool.py --chip esp32s3 -b 460800 write_flash 0x0 firmware/fire_talker_lilygo_tdisplay_s3_amoled.bin
   ```
 
+*(You can also flash the same merged `.bin` at `0x0` using any browser-based ESP32 flasher such as [ESP Tool JS](https://espressif.github.io/esptool-js/).)*
+
 ### 2. Pair Your Fire TV Remote (Once)
-1. Plug the flashed ESP32-S3 into any computer.
+1. Unplug and replug the flashed ESP32-S3 (or tap **RST**).
 2. Hold the **Home** button on your Fire TV Voice Remote for ~10 seconds until it enters pairing mode.
-3. The ESP32-S3 automatically pairs and bonds (saved in NVS flash). After bonding, tapping **any** button wakes and reconnects automatically.
+3. The ESP32-S3 automatically pairs and saves the bond in NVS flash. From then on, tapping **any** button wakes and reconnects automatically.
    - *(To pair a different remote later, hold the ESP32's **BOOT** button for 2 seconds to clear bonds.)*
 
 ### 3. Use It Anywhere (Zero Drivers, Zero PC Install)
@@ -51,15 +66,8 @@ Hold **BOOT** while plugging the ESP32-S3 into USB, then run the script for your
 
 ---
 
-## Remapping Buttons (WebSerial / GitHub Pages)
+## Default Button Map
 
-Open **`docs/index.html`** in **Google Chrome** or **Microsoft Edge** (either locally or hosted via GitHub Pages from the `/docs` folder):
-1. Click **Connect ESP32-S3** and select the FireTalker COM port.
-2. Click any button on the interactive Fire TV remote diagram (or press the physical button to highlight it live).
-3. Record a keyboard shortcut, pick a media key, or build a 2-step sequence.
-4. Click **Save to ESP32 Flash** — your keymap is stored in the ESP32-S3's onboard NVS flash and travels with the dongle to any computer.
-
-### Default Button Map
 | Remote Button | Default Output |
 | --- | --- |
 | **Voice** (hold) | `Alt+Win` (held while speaking) + live USB Mic |
