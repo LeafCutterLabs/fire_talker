@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>FireTalker ESP32-S3 — WebSerial Button Remapper</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #161922;
+    --card: #1d222e;
+    --border: #2a3142;
+    --text: #eef1f7;
+    --muted: #8b95aa;
+    --accent: #3b82f6;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 22px;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; }
+  .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+  .brand-dot.ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .status-pill {
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .status-pill.ok { color: #6ee7b7; border-color: rgba(16,185,129,0.4); }
+  .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.12s;
+  }
+  .btn:hover:not(:disabled) { border-color: #4a556e; background: #252b3b; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: #2563eb; }
+  .btn.success { background: #059669; border-color: #10b981; color: #fff; }
+  .btn.success:hover:not(:disabled) { background: #047857; }
+  .btn.danger { border-color: rgba(239,68,68,0.45); color: #fca5a5; }
+  .btn.recording { border-color: var(--red); background: rgba(239,68,68,0.2); color: #fecaca; }
+
+  .banner {
+    background: rgba(245,158,11,0.14);
+    border-bottom: 1px solid rgba(245,158,11,0.35);
+    color: #fcd34d;
+    padding: 10px 22px;
+    font-size: 13px;
+    display: none;
+  }
+  .banner.show { display: block; }
+
+  main {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    gap: 20px;
+    padding: 20px 24px;
+    max-width: 1200px;
+    width: 100%;
+    margin: 0 auto;
+    flex: 1;
+  }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 18px;
+  }
+  .remote-pane { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+  .pane-hint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.45; }
+
+  svg.remote-svg { width: 225px; height: auto; user-select: none; filter: drop-shadow(0 16px 28px rgba(0,0,0,0.55)); }
+  .rbtn { cursor: pointer; }
+  .rbtn .shape { fill: #232732; stroke: #3a4152; stroke-width: 1.5; transition: fill 0.12s, stroke 0.12s; }
+  .rbtn:hover .shape { fill: #2d3446; stroke: #64748b; }
+  .rbtn.selected .shape { fill: #1d3660; stroke: #60a5fa; stroke-width: 2.2; }
+  .rbtn.pressed .shape { fill: #065f46 !important; stroke: #34d399 !important; stroke-width: 2.5 !important; }
+  .rbtn .lbl { fill: #dce2ee; font-size: 9px; font-weight: 600; text-anchor: middle; pointer-events: none; }
+  .rbtn .sub { fill: #8fa0bf; font-size: 6.8px; text-anchor: middle; pointer-events: none; }
+  .rbtn.voice .shape { fill: #172554; stroke: #3b82f6; }
+  .rbtn.prime .shape { fill: #0b3a53; stroke: #00a8e1; }
+  .rbtn.netflix .shape { fill: #450a0a; stroke: #e50914; }
+  .rbtn.disney .shape { fill: #172554; stroke: #60a5fa; }
+  .rbtn.peacock .shape { fill: #3b0764; stroke: #c084fc; }
+
+  .editor-pane { display: flex; flex-direction: column; gap: 16px; }
+  .editor-title { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .editor-title h2 { margin: 0; font-size: 18px; }
+  .badge { font-family: Consolas, monospace; font-size: 12px; padding: 3px 8px; border-radius: 6px; background: var(--card); border: 1px solid var(--border); color: #93c5fd; }
+
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  select, input[type="text"] {
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 9px 11px;
+    font-size: 13px;
+    outline: none;
+  }
+  select:focus, input:focus { border-color: var(--accent); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .row > select, .row > input { flex: 1; min-width: 150px; }
+
+  .mods { display: flex; gap: 8px; flex-wrap: wrap; }
+  .mod-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .mod-pill input { margin: 0; }
+  .mod-pill.on { border-color: var(--accent); background: rgba(59,130,246,0.18); color: #bfdbfe; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip {
+    font-size: 11px;
+    padding: 5px 9px;
+    border-radius: 6px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    cursor: pointer;
+    font-family: Consolas, monospace;
+  }
+  .chip:hover { color: var(--text); border-color: var(--accent); }
+
+  .card-box {
+    background: rgba(29,34,46,0.65);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .log-box {
+    margin-top: auto;
+    background: #0b0d11;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    color: #94a3b8;
+    height: 110px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+  }
+
+  .toast {
+    position: fixed;
+    bottom: 20px;
+    right: 22px;
+    background: var(--green);
+    color: #052e16;
+    font-weight: 700;
+    font-size: 13px;
+    padding: 10px 16px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: 0.2s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <span class="brand-dot" id="connDot"></span>
+    <span>FireTalker ESP32-S3 Remapper</span>
+    <span class="status-pill" id="connStatus">Not connected</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn primary" id="connectBtn">Connect ESP32-S3</button>
+    <button class="btn success" id="saveBtn" disabled>Save to ESP32 Flash</button>
+    <button class="btn danger" id="resetBtn" disabled>Reset Defaults</button>
+  </div>
+</header>
+
+<div class="banner" id="unsupportedBanner">
+  Web Serial API is not available in this browser. Open this file in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong> on desktop.
+</div>
+
+<main>
+  <section class="panel remote-pane">
+    <svg class="remote-svg" viewBox="0 0 220 535" id="remoteSvg">
+      <rect x="18" y="10" width="184" height="515" rx="34" fill="#181b22" stroke="#313849" stroke-width="2" />
+      <circle cx="110" cy="28" r="2.5" fill="#4b5563" />
+
+      <g class="rbtn voice" data-btn="VOICE">
+        <circle class="shape" cx="110" cy="68" r="22" />
+        <text class="lbl" x="110" y="66">VOICE</text>
+        <text class="sub" x="110" y="77" data-sub="VOICE"></text>
+      </g>
+
+      <circle cx="110" cy="166" r="56" fill="#14171e" stroke="#2c3344" stroke-width="1.5" />
+      <g class="rbtn" data-btn="UP">
+        <path class="shape" d="M 86 116 A 54 54 0 0 1 134 116 L 124 140 A 28 28 0 0 0 96 140 Z" />
+        <text class="lbl" x="110" y="131">▲</text>
+      </g>
+      <g class="rbtn" data-btn="DOWN">
+        <path class="shape" d="M 134 216 A 54 54 0 0 1 86 216 L 96 192 A 28 28 0 0 0 124 192 Z" />
+        <text class="lbl" x="110" y="209">▼</text>
+      </g>
+      <g class="rbtn" data-btn="LEFT">
+        <path class="shape" d="M 60 190 A 54 54 0 0 1 60 142 L 84 152 A 28 28 0 0 0 84 180 Z" />
+        <text class="lbl" x="70" y="170">◀</text>
+      </g>
+      <g class="rbtn" data-btn="RIGHT">
+        <path class="shape" d="M 160 142 A 54 54 0 0 1 160 190 L 136 180 A 28 28 0 0 0 136 152 Z" />
+        <text class="lbl" x="150" y="170">▶</text>
+      </g>
+      <g class="rbtn" data-btn="SELECT">
+        <circle class="shape" cx="110" cy="166" r="24" />
+        <text class="lbl" x="110" y="165">OK</text>
+        <text class="sub" x="110" y="176" data-sub="SELECT"></text>
+      </g>
+
+      <g class="rbtn" data-btn="BACK">
+        <circle class="shape" cx="56" cy="254" r="18" />
+        <text class="lbl" x="56" y="253">↩</text>
+        <text class="sub" x="56" y="264" data-sub="BACK"></text>
+      </g>
+      <g class="rbtn" data-btn="HOME">
+        <circle class="shape" cx="110" cy="254" r="18" />
+        <text class="lbl" x="110" y="253">⌂</text>
+        <text class="sub" x="110" y="264" data-sub="HOME"></text>
+      </g>
+      <g class="rbtn" data-btn="MENU">
+        <circle class="shape" cx="164" cy="254" r="18" />
+        <text class="lbl" x="164" y="253">≡</text>
+        <text class="sub" x="164" y="264" data-sub="MENU"></text>
+      </g>
+
+      <g class="rbtn" data-btn="REWIND">
+        <circle class="shape" cx="56" cy="304" r="18" />
+        <text class="lbl" x="56" y="303">⏪</text>
+        <text class="sub" x="56" y="314" data-sub="REWIND"></text>
+      </g>
+      <g class="rbtn" data-btn="PLAY_PAUSE">
+        <circle class="shape" cx="110" cy="304" r="18" />
+        <text class="lbl" x="110" y="303">⏯</text>
+        <text class="sub" x="110" y="314" data-sub="PLAY_PAUSE"></text>
+      </g>
+      <g class="rbtn" data-btn="FAST_FORWARD">
+        <circle class="shape" cx="164" cy="304" r="18" />
+        <text class="lbl" x="164" y="303">⏩</text>
+        <text class="sub" x="164" y="314" data-sub="FAST_FORWARD"></text>
+      </g>
+
+      <g class="rbtn" data-btn="VOL_UP">
+        <rect class="shape" x="40" y="340" width="32" height="34" rx="10" />
+        <text class="lbl" x="56" y="360">VOL+</text>
+      </g>
+      <g class="rbtn" data-btn="VOL_DOWN">
+        <rect class="shape" x="40" y="378" width="32" height="34" rx="10" />
+        <text class="lbl" x="56" y="398">VOL−</text>
+      </g>
+      <g class="rbtn" data-btn="MUTE">
+        <circle class="shape" cx="110" cy="360" r="18" />
+        <text class="lbl" x="110" y="363">🔇</text>
+      </g>
+      <g class="rbtn" data-btn="TV_GUIDE">
+        <circle class="shape" cx="164" cy="360" r="18" />
+        <text class="lbl" x="164" y="359">TV</text>
+        <text class="sub" x="164" y="370" data-sub="TV_GUIDE"></text>
+      </g>
+
+      <g class="rbtn prime" data-btn="APP_PRIME">
+        <rect class="shape" x="38" y="428" width="68" height="32" rx="8" />
+        <text class="lbl" x="72" y="443">PRIME</text>
+        <text class="sub" x="72" y="454" data-sub="APP_PRIME"></text>
+      </g>
+      <g class="rbtn netflix" data-btn="APP_NETFLIX">
+        <rect class="shape" x="114" y="428" width="68" height="32" rx="8" />
+        <text class="lbl" x="148" y="443">NETFLIX</text>
+        <text class="sub" x="148" y="454" data-sub="APP_NETFLIX"></text>
+      </g>
+      <g class="rbtn disney" data-btn="APP_DISNEY">
+        <rect class="shape" x="38" y="468" width="68" height="32" rx="8" />
+        <text class="lbl" x="72" y="483">DISNEY+</text>
+        <text class="sub" x="72" y="494" data-sub="APP_DISNEY"></text>
+      </g>
+      <g class="rbtn peacock" data-btn="APP_PEACOCK">
+        <rect class="shape" x="114" y="468" width="68" height="32" rx="8" />
+        <text class="lbl" x="148" y="483">PEACOCK</text>
+        <text class="sub" x="148" y="494" data-sub="APP_PEACOCK"></text>
+      </g>
+    </svg>
+    <div class="pane-hint">
+      Click any button to remap it.<br/>
+      When connected, pressing a button on the physical remote highlights it live.
+    </div>
+  </section>
+
+  <section class="panel editor-pane">
+    <div class="editor-title">
+      <h2 id="btnTitle">Select a button</h2>
+      <span class="badge" id="btnSummary">—</span>
+    </div>
+
+    <div class="field">
+      <label>Action Type</label>
+      <select id="actionType">
+        <option value="1">Keyboard Key / Shortcut</option>
+        <option value="2">Media / Volume Control (Consumer HID)</option>
+        <option value="3">2-Step Shortcut Sequence (e.g. Ctrl+A then Ctrl+C)</option>
+        <option value="0">Disabled (Do Nothing)</option>
+      </select>
+    </div>
+
+    <!-- Keyboard / Step 1 -->
+    <div class="card-box" id="kbdBox1">
+      <div class="row" style="justify-content:space-between;">
+        <strong style="font-size:13px;" id="step1Heading">Keystroke</strong>
+        <button class="btn" id="recordBtn1" type="button">Record Shortcut…</button>
+      </div>
+      <div class="mods" id="mods1"></div>
+      <div class="row">
+        <select id="key1Select"></select>
+        <label class="mod-pill" id="holdWrap" style="flex:0 0 auto;">
+          <input type="checkbox" id="holdCheck" /> Hold while pressed
+        </label>
+      </div>
+      <div class="chips" id="presetChips"></div>
+    </div>
+
+    <!-- Step 2 (only for 2-step sequence) -->
+    <div class="card-box" id="kbdBox2" style="display:none;">
+      <div class="row" style="justify-content:space-between;">
+        <strong style="font-size:13px;">Step 2 Keystroke (after 30 ms)</strong>
+        <button class="btn" id="recordBtn2" type="button">Record Step 2…</button>
+      </div>
+      <div class="mods" id="mods2"></div>
+      <div class="row">
+        <select id="key2Select"></select>
+      </div>
+    </div>
+
+    <!-- Consumer / Media -->
+    <div class="card-box" id="consumerBox" style="display:none;">
+      <div class="field">
+        <label>Media / Consumer Usage</label>
+        <select id="consumerSelect"></select>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn primary" id="applyBtn" disabled>Apply Live to ESP32</button>
+      <span style="font-size:12px;color:var(--muted);">Tip: Click <strong>Save to ESP32 Flash</strong> in the top bar when done so your changes survive unplugging.</span>
+    </div>
+
+    <div class="log-box" id="logBox">Ready. Click "Connect ESP32-S3" and pick the FireTalker COM port.</div>
+  </section>
+</main>
+
+<div class="toast" id="toast">Saved!</div>
+
+<script>
+// USB HID Modifier bits (TinyUSB KEYBOARD_MODIFIER_*)
+const MODS = [
+  { bit: 0x01, label: "Ctrl" },
+  { bit: 0x02, label: "Shift" },
+  { bit: 0x04, label: "Alt" },
+  { bit: 0x08, label: "Win" },
+];
+
+// USB HID Keyboard Usage Page 0x07 keycodes
+const HID_KEYS = [
+  [0x00, "(Modifier only / None)"],
+  [0x04, "A"], [0x05, "B"], [0x06, "C"], [0x07, "D"], [0x08, "E"], [0x09, "F"],
+  [0x0A, "G"], [0x0B, "H"], [0x0C, "I"], [0x0D, "J"], [0x0E, "K"], [0x0F, "L"],
+  [0x10, "M"], [0x11, "N"], [0x12, "O"], [0x13, "P"], [0x14, "Q"], [0x15, "R"],
+  [0x16, "S"], [0x17, "T"], [0x18, "U"], [0x19, "V"], [0x1A, "W"], [0x1B, "X"],
+  [0x1C, "Y"], [0x1D, "Z"],
+  [0x1E, "1"], [0x1F, "2"], [0x20, "3"], [0x21, "4"], [0x22, "5"],
+  [0x23, "6"], [0x24, "7"], [0x25, "8"], [0x26, "9"], [0x27, "0"],
+  [0x28, "Enter"], [0x29, "Esc"], [0x2A, "Backspace"], [0x2B, "Tab"], [0x2C, "Space"],
+  [0x2D, "-"], [0x2E, "="], [0x2F, "["], [0x30, "]"], [0x31, "\\"],
+  [0x33, ";"], [0x34, "'"], [0x35, "`"], [0x36, ","], [0x37, "."], [0x38, "/"],
+  [0x3A, "F1"], [0x3B, "F2"], [0x3C, "F3"], [0x3D, "F4"], [0x3E, "F5"], [0x3F, "F6"],
+  [0x40, "F7"], [0x41, "F8"], [0x42, "F9"], [0x43, "F10"], [0x44, "F11"], [0x45, "F12"],
+  [0x49, "Insert"], [0x4A, "Home"], [0x4B, "Page Up"], [0x4C, "Delete"],
+  [0x4D, "End"], [0x4E, "Page Down"],
+  [0x4F, "Right Arrow"], [0x50, "Left Arrow"], [0x51, "Down Arrow"], [0x52, "Up Arrow"],
+  [0x65, "Menu (App)"],
+];
+const KEY_NAME = Object.fromEntries(HID_KEYS);
+
+const JS_CODE_TO_HID = {
+  KeyA:0x04, KeyB:0x05, KeyC:0x06, KeyD:0x07, KeyE:0x08, KeyF:0x09, KeyG:0x0A, KeyH:0x0B,
+  KeyI:0x0C, KeyJ:0x0D, KeyK:0x0E, KeyL:0x0F, KeyM:0x10, KeyN:0x11, KeyO:0x12, KeyP:0x13,
+  KeyQ:0x14, KeyR:0x15, KeyS:0x16, KeyT:0x17, KeyU:0x18, KeyV:0x19, KeyW:0x1A, KeyX:0x1B,
+  KeyY:0x1C, KeyZ:0x1D,
+  Digit1:0x1E, Digit2:0x1F, Digit3:0x20, Digit4:0x21, Digit5:0x22,
+  Digit6:0x23, Digit7:0x24, Digit8:0x25, Digit9:0x26, Digit0:0x27,
+  Enter:0x28, Escape:0x29, Backspace:0x2A, Tab:0x2B, Space:0x2C,
+  Minus:0x2D, Equal:0x2E, BracketLeft:0x2F, BracketRight:0x30, Backslash:0x31,
+  Semicolon:0x33, Quote:0x34, Backquote:0x35, Comma:0x36, Period:0x37, Slash:0x38,
+  F1:0x3A, F2:0x3B, F3:0x3C, F4:0x3D, F5:0x3E, F6:0x3F,
+  F7:0x40, F8:0x41, F9:0x42, F10:0x43, F11:0x44, F12:0x45,
+  Insert:0x49, Home:0x4A, PageUp:0x4B, Delete:0x4C, End:0x4D, PageDown:0x4E,
+  ArrowRight:0x4F, ArrowLeft:0x50, ArrowDown:0x51, ArrowUp:0x52, ContextMenu:0x65,
+};
+
+const CONSUMER_KEYS = [
+  [0x00CD, "Play / Pause"],
+  [0x00E2, "Mute"],
+  [0x00E9, "Volume Up"],
+  [0x00EA, "Volume Down"],
+  [0x00B5, "Next Track"],
+  [0x00B6, "Previous Track"],
+  [0x00B7, "Stop"],
+];
+const CONSUMER_NAME = Object.fromEntries(CONSUMER_KEYS);
+
+const PRESETS = [
+  { label: "Alt+Win (Voice)", mod: 0x0C, key: 0x00, hold: 1 },
+  { label: "Ctrl+C", mod: 0x01, key: 0x06, hold: 0 },
+  { label: "Ctrl+V", mod: 0x01, key: 0x19, hold: 0 },
+  { label: "Ctrl+A", mod: 0x01, key: 0x04, hold: 0 },
+  { label: "Ctrl+Z", mod: 0x01, key: 0x1D, hold: 0 },
+  { label: "Ctrl+Y", mod: 0x01, key: 0x1C, hold: 0 },
+  { label: "Alt+Tab", mod: 0x04, key: 0x2B, hold: 0 },
+  { label: "Ctrl+T", mod: 0x01, key: 0x17, hold: 0 },
+  { label: "Ctrl+W", mod: 0x01, key: 0x1A, hold: 0 },
+  { label: "Esc", mod: 0x00, key: 0x29, hold: 0 },
+  { label: "Enter", mod: 0x00, key: 0x28, hold: 0 },
+  { label: "Win+D", mod: 0x08, key: 0x07, hold: 0 },
+];
+
+const DEFAULT_MAP = {
+  VOICE:        { type:1, mod1:0x0C, key1:0x00, hold:1, mod2:0, key2:0 },
+  UP:           { type:1, mod1:0, key1:0x52, hold:1, mod2:0, key2:0 },
+  DOWN:         { type:1, mod1:0, key1:0x51, hold:1, mod2:0, key2:0 },
+  LEFT:         { type:1, mod1:0, key1:0x50, hold:1, mod2:0, key2:0 },
+  RIGHT:        { type:1, mod1:0, key1:0x4F, hold:1, mod2:0, key2:0 },
+  SELECT:       { type:1, mod1:0, key1:0x28, hold:1, mod2:0, key2:0 },
+  BACK:         { type:1, mod1:0, key1:0x2A, hold:1, mod2:0, key2:0 },
+  HOME:         { type:3, mod1:0x01, key1:0x04, hold:0, mod2:0x01, key2:0x06 },
+  MENU:         { type:1, mod1:0, key1:0x65, hold:0, mod2:0, key2:0 },
+  REWIND:       { type:1, mod1:0x01, key1:0x1D, hold:0, mod2:0, key2:0 },
+  PLAY_PAUSE:   { type:2, mod1:0, key1:0x00CD, hold:0, mod2:0, key2:0 },
+  FAST_FORWARD: { type:1, mod1:0x01, key1:0x1C, hold:0, mod2:0, key2:0 },
+  VOL_UP:       { type:2, mod1:0, key1:0x00E9, hold:0, mod2:0, key2:0 },
+  VOL_DOWN:     { type:2, mod1:0, key1:0x00EA, hold:0, mod2:0, key2:0 },
+  MUTE:         { type:2, mod1:0, key1:0x00E2, hold:0, mod2:0, key2:0 },
+  TV_GUIDE:     { type:1, mod1:0x04, key1:0x2B, hold:0, mod2:0, key2:0 },
+  APP_PRIME:    { type:1, mod1:0x01, key1:0x06, hold:0, mod2:0, key2:0 },
+  APP_NETFLIX:  { type:1, mod1:0x01, key1:0x04, hold:0, mod2:0, key2:0 },
+  APP_DISNEY:   { type:1, mod1:0x01, key1:0x19, hold:0, mod2:0, key2:0 },
+  APP_PEACOCK:  { type:1, mod1:0, key1:0x29, hold:0, mod2:0, key2:0 },
+};
+
+let keymap = structuredClone(DEFAULT_MAP);
+let selectedBtn = "APP_PRIME";
+let port = null, writer = null, reader = null, reading = false;
+let recordingStep = 0;
+
+const $ = (id) => document.getElementById(id);
+
+function log(msg) {
+  const el = $("logBox");
+  el.textContent += "\n" + msg;
+  el.scrollTop = el.scrollHeight;
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+function formatCombo(mod, key) {
+  const parts = [];
+  for (const m of MODS) if (mod & m.bit) parts.push(m.label);
+  if (key && KEY_NAME[key]) parts.push(KEY_NAME[key]);
+  else if (key) parts.push("0x" + key.toString(16).toUpperCase());
+  return parts.length ? parts.join("+") : "None";
+}
+
+function formatBinding(b) {
+  if (!b || b.type === 0) return "Disabled";
+  if (b.type === 1) return formatCombo(b.mod1, b.key1);
+  if (b.type === 2) return CONSUMER_NAME[b.key1] || ("Media 0x" + b.key1.toString(16));
+  if (b.type === 3) return formatCombo(b.mod1, b.key1) + ", " + formatCombo(b.mod2, b.key2);
+  return "—";
+}
+
+function populateSelects() {
+  for (const id of ["key1Select", "key2Select"]) {
+    const sel = $(id);
+    sel.innerHTML = "";
+    for (const [code, name] of HID_KEYS) {
+      const opt = document.createElement("option");
+      opt.value = code;
+      opt.textContent = name;
+      sel.appendChild(opt);
+    }
+  }
+  const csel = $("consumerSelect");
+  csel.innerHTML = "";
+  for (const [code, name] of CONSUMER_KEYS) {
+    const opt = document.createElement("option");
+    opt.value = code;
+    opt.textContent = name;
+    csel.appendChild(opt);
+  }
+  for (const [containerId, step] of [["mods1", 1], ["mods2", 2]]) {
+    const box = $(containerId);
+    box.innerHTML = "";
+    for (const m of MODS) {
+      const lbl = document.createElement("label");
+      lbl.className = "mod-pill";
+      lbl.innerHTML = `<input type="checkbox" data-step="${step}" data-bit="${m.bit}"> ${m.label}`;
+      lbl.querySelector("input").addEventListener("change", () => {
+        lbl.classList.toggle("on", lbl.querySelector("input").checked);
+        updateSummaryFromUI();
+      });
+      box.appendChild(lbl);
+    }
+  }
+  const chips = $("presetChips");
+  chips.innerHTML = "";
+  for (const p of PRESETS) {
+    const c = document.createElement("span");
+    c.className = "chip";
+    c.textContent = p.label;
+    c.onclick = () => {
+      $("actionType").value = "1";
+      setModChecks(1, p.mod);
+      $("key1Select").value = String(p.key);
+      $("holdCheck").checked = !!p.hold;
+      syncVisibility();
+      updateSummaryFromUI();
+    };
+    chips.appendChild(c);
+  }
+}
+
+function setModChecks(step, mask) {
+  document.querySelectorAll(`#mods${step} input[type=checkbox]`).forEach((cb) => {
+    const on = !!(mask & Number(cb.dataset.bit));
+    cb.checked = on;
+    cb.parentElement.classList.toggle("on", on);
+  });
+}
+
+function getModChecks(step) {
+  let mask = 0;
+  document.querySelectorAll(`#mods${step} input[type=checkbox]`).forEach((cb) => {
+    if (cb.checked) mask |= Number(cb.dataset.bit);
+  });
+  return mask;
+}
+
+function readBindingFromUI() {
+  const type = Number($("actionType").value);
+  if (type === 0) return { type: 0, mod1: 0, key1: 0, hold: 0, mod2: 0, key2: 0 };
+  if (type === 2) return { type: 2, mod1: 0, key1: Number($("consumerSelect").value), hold: 0, mod2: 0, key2: 0 };
+  if (type === 3) {
+    return {
+      type: 3,
+      mod1: getModChecks(1),
+      key1: Number($("key1Select").value),
+      hold: 0,
+      mod2: getModChecks(2),
+      key2: Number($("key2Select").value),
+    };
+  }
+  return {
+    type: 1,
+    mod1: getModChecks(1),
+    key1: Number($("key1Select").value),
+    hold: $("holdCheck").checked ? 1 : 0,
+    mod2: 0,
+    key2: 0,
+  };
+}
+
+function syncVisibility() {
+  const t = Number($("actionType").value);
+  $("kbdBox1").style.display = (t === 1 || t === 3) ? "flex" : "none";
+  $("kbdBox2").style.display = (t === 3) ? "flex" : "none";
+  $("consumerBox").style.display = (t === 2) ? "flex" : "none";
+  $("holdWrap").style.display = (t === 1) ? "inline-flex" : "none";
+  $("step1Heading").textContent = (t === 3) ? "Step 1 Keystroke" : "Keystroke";
+}
+
+function updateSummaryFromUI() {
+  $("btnSummary").textContent = formatBinding(readBindingFromUI());
+}
+
+function refreshSvgLabels() {
+  document.querySelectorAll("[data-sub]").forEach((el) => {
+    const name = el.getAttribute("data-sub");
+    const txt = formatBinding(keymap[name]);
+    el.textContent = txt.length > 10 ? txt.slice(0, 9) + "…" : txt;
+  });
+}
+
+function selectButton(name) {
+  selectedBtn = name;
+  document.querySelectorAll(".rbtn").forEach((g) => {
+    g.classList.toggle("selected", g.dataset.btn === name);
+  });
+  const b = keymap[name] || { type: 0, mod1: 0, key1: 0, hold: 0, mod2: 0, key2: 0 };
+  $("btnTitle").textContent = name.replaceAll("_", " ");
+  $("actionType").value = String(b.type);
+  if (b.type === 2) {
+    $("consumerSelect").value = String(b.key1);
+  } else {
+    setModChecks(1, b.mod1);
+    $("key1Select").value = String(b.key1);
+    $("holdCheck").checked = !!b.hold;
+    setModChecks(2, b.mod2);
+    $("key2Select").value = String(b.key2);
+  }
+  syncVisibility();
+  $("btnSummary").textContent = formatBinding(b);
+}
+
+function flashButton(name) {
+  const g = document.querySelector(`.rbtn[data-btn="${name}"]`);
+  if (!g) return;
+  g.classList.add("pressed");
+  setTimeout(() => g.classList.remove("pressed"), 260);
+}
+
+async function sendLine(line) {
+  if (!writer) return;
+  const data = new TextEncoder().encode(line + "\n");
+  await writer.write(data);
+  log("> " + line);
+}
+
+function handleSerialLine(line) {
+  const trimmed = line.trim();
+  if (!trimmed.startsWith("@FT:")) return;
+  const body = trimmed.slice(4);
+  if (body.startsWith("PRESS ")) {
+    const btn = body.slice(6).trim();
+    flashButton(btn);
+    return;
+  }
+  log("< " + body);
+  if (body.startsWith("BTN ")) {
+    const parts = body.split(/\s+/);
+    if (parts.length >= 8) {
+      keymap[parts[1]] = {
+        type: Number(parts[2]),
+        mod1: Number(parts[3]),
+        key1: Number(parts[4]),
+        hold: Number(parts[5]),
+        mod2: Number(parts[6]),
+        key2: Number(parts[7]),
+      };
+    }
+  } else if (body === "MAP_END") {
+    refreshSvgLabels();
+    selectButton(selectedBtn);
+    toast("Loaded keymap from ESP32-S3");
+  } else if (body.startsWith("OK SET ")) {
+    toast("Applied " + body.slice(7) + " live");
+  } else if (body === "OK SAVE") {
+    toast("Saved to ESP32-S3 flash!");
+  } else if (body === "OK RESET") {
+    toast("Reset to factory defaults");
+  }
+}
+
+async function readLoop() {
+  const decoder = new TextDecoderStream();
+  port.readable.pipeTo(decoder.writable).catch(() => {});
+  reader = decoder.readable.getReader();
+  let buf = "";
+  try {
+    while (reading) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += value;
+      let idx;
+      while ((idx = buf.indexOf("\n")) >= 0) {
+        const line = buf.slice(0, idx);
+        buf = buf.slice(idx + 1);
+        handleSerialLine(line);
+      }
+    }
+  } catch (e) {
+    if (reading) log("Serial disconnected: " + e.message);
+  }
+}
+
+function setConnectedUI(ok) {
+  $("connDot").classList.toggle("ok", ok);
+  $("connStatus").classList.toggle("ok", ok);
+  $("connStatus").textContent = ok ? "Connected (USB CDC)" : "Not connected";
+  $("connectBtn").textContent = ok ? "Disconnect" : "Connect ESP32-S3";
+  $("applyBtn").disabled = !ok;
+  $("saveBtn").disabled = !ok;
+  $("resetBtn").disabled = !ok;
+}
+
+async function toggleConnect() {
+  if (port) {
+    reading = false;
+    try { if (reader) await reader.cancel(); } catch {}
+    try { if (writer) writer.releaseLock(); } catch {}
+    try { await port.close(); } catch {}
+    port = writer = reader = null;
+    setConnectedUI(false);
+    log("Disconnected.");
+    return;
+  }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    reading = true;
+    setConnectedUI(true);
+    readLoop();
+    await new Promise((r) => setTimeout(r, 150));
+    await sendLine("GET");
+  } catch (e) {
+    if (e.name !== "NotFoundError") {
+      log("Connect error: " + e.message);
+      toast("Connect failed: " + e.message);
+    }
+    port = writer = null;
+    setConnectedUI(false);
+  }
+}
+
+// Shortcut recorder
+function startRecord(step) {
+  recordingStep = step;
+  const btn = $(step === 1 ? "recordBtn1" : "recordBtn2");
+  btn.classList.add("recording");
+  btn.textContent = "Press any shortcut…";
+}
+
+function stopRecord() {
+  recordingStep = 0;
+  for (const [id, txt] of [["recordBtn1", "Record Shortcut…"], ["recordBtn2", "Record Step 2…"]]) {
+    $(id).classList.remove("recording");
+    $(id).textContent = txt;
+  }
+}
+
+window.addEventListener("keydown", (e) => {
+  if (!recordingStep) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const isOnlyMod = ["ControlLeft","ControlRight","ShiftLeft","ShiftRight","AltLeft","AltRight","MetaLeft","MetaRight"].includes(e.code);
+  let mod = 0;
+  if (e.ctrlKey) mod |= 0x01;
+  if (e.shiftKey) mod |= 0x02;
+  if (e.altKey) mod |= 0x04;
+  if (e.metaKey) mod |= 0x08;
+  if (isOnlyMod) {
+    setModChecks(recordingStep, mod);
+    updateSummaryFromUI();
+    return;
+  }
+  const hid = JS_CODE_TO_HID[e.code];
+  if (hid !== undefined) {
+    setModChecks(recordingStep, mod);
+    $(recordingStep === 1 ? "key1Select" : "key2Select").value = String(hid);
+    updateSummaryFromUI();
+    stopRecord();
+  }
+});
+
+// Wire up UI
+if (!("serial" in navigator)) {
+  $("unsupportedBanner").classList.add("show");
+  $("connectBtn").disabled = true;
+}
+
+populateSelects();
+refreshSvgLabels();
+selectButton(selectedBtn);
+
+document.querySelectorAll(".rbtn").forEach((g) => {
+  g.addEventListener("click", () => selectButton(g.dataset.btn));
+});
+$("actionType").addEventListener("change", () => { syncVisibility(); updateSummaryFromUI(); });
+$("key1Select").addEventListener("change", updateSummaryFromUI);
+$("key2Select").addEventListener("change", updateSummaryFromUI);
+$("consumerSelect").addEventListener("change", updateSummaryFromUI);
+$("holdCheck").addEventListener("change", updateSummaryFromUI);
+$("recordBtn1").addEventListener("click", () => recordingStep === 1 ? stopRecord() : startRecord(1));
+$("recordBtn2").addEventListener("click", () => recordingStep === 2 ? stopRecord() : startRecord(2));
+$("connectBtn").addEventListener("click", toggleConnect);
+
+$("applyBtn").addEventListener("click", async () => {
+  const b = readBindingFromUI();
+  keymap[selectedBtn] = b;
+  refreshSvgLabels();
+  $("btnSummary").textContent = formatBinding(b);
+  await sendLine(`SET ${selectedBtn} ${b.type} ${b.mod1} ${b.key1} ${b.hold} ${b.mod2} ${b.key2}`);
+});
+
+$("saveBtn").addEventListener("click", async () => {
+  // Apply currently edited button first, then commit to NVS
+  const b = readBindingFromUI();
+  keymap[selectedBtn] = b;
+  refreshSvgLabels();
+  await sendLine(`SET ${selectedBtn} ${b.type} ${b.mod1} ${b.key1} ${b.hold} ${b.mod2} ${b.key2}`);
+  await sendLine("SAVE");
+});
+
+$("resetBtn").addEventListener("click", async () => {
+  if (!confirm("Reset all ESP32-S3 button mappings to factory defaults?")) return;
+  await sendLine("RESET");
+});
+</script>
+</body>
+</html>

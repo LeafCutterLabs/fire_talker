@@ -1,21 +1,15 @@
-# Python & virtualenvs
-software/.venv/
-__pycache__/
-*.py[cod]
-*.egg-info/
-.pytest_cache/
-
-# Local personal config, BLE bond keys & test audio recordings
-software/config.json
-software/bumble_keys.json
-media/*.wav
-media/*.bin
-
-# ESP-IDF build outputs
+# ESP-IDF build outputs (LILYGO AMOLED & Waveshare ESP32-S3-Zero)
 hardware/esp32s3_dongle/build/
+hardware/esp32s3_dongle/build_s3_zero/
 hardware/esp32s3_dongle/managed_components/
 hardware/esp32s3_dongle/sdkconfig
 hardware/esp32s3_dongle/sdkconfig.old
+hardware/esp32s3_dongle/sdkconfig.s3zero
+hardware/esp32s3_dongle/sdkconfig.s3zero.old
+
+# Local media scratch recordings
+media/*.wav
+media/*.bin
 
 # Local workspace / agent state & template files
 AGENTS.md

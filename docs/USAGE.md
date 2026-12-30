@@ -1,30 +1,28 @@
-# fire_talker
+# FireTalker Usage
 
-Universal **Windows & Linux** RemoteFlow-style controller and remote-mic bridge for the **Amazon Alexa Voice Remote** (`B0CJZFM5NB`, `VID=0x0171 PID=0x042F`), using the **remote's own built-in microphone** over BLE HID-over-GATT (16 kHz Opus).
+FireTalker is standalone **ESP32-S3 firmware** that connects to an Amazon Fire TV Voice Remote (tested on `B0CJZFM5NB`) over BLE and presents it over USB as:
+1. **`FireTalker Remote Mic`** — 16 kHz mono USB Audio Class 1.0 microphone (Opus decoded on-chip)
+2. **`FireTalker HID`** — USB HID Keyboard + Consumer Control
+3. **`FireTalker Config/Log`** — USB CDC port for the browser-based WebSerial remapper
 
-## How It Works with `speed_speek`
-- **Remote Microphone → `speed_speek` (default):** Hold the **Voice** button on the Fire TV remote → `fire_talker` enables the remote's mic (`0xF2`), decodes 16 kHz Opus (`0xF0`), and streams live PCM over a localhost TCP bridge (`127.0.0.1:47621`) straight into `speed_speek`'s **Cohere Transcribe 2.0 Nano** engine, live rolling overlay, level meter, and auto-paster!
-- **Optional Virtual Microphone Output:** Can also stream live 16 kHz PCM to a virtual audio cable (**VB-Cable** on Windows or a **PipeWire** sink on Linux) via `virtual_mic` in `software/config.json`.
-- **RemoteFlow-Style Controls:** Customizable `software/config.json` supporting keystrokes, key sequences, URLs, shell commands, and an **on-screen D-pad Action Wheel** (**Menu** to toggle, **D-pad** to navigate, **Select** to run, **Back** to cancel).
-- **Cross-Platform Transport:**
-  - **Windows:** Dedicated USB Bluetooth dongle bound to WinUSB via Zadig (`bumble` user-space BLE HCI, auto-reconnecting with saved SMP bond keys in `software/bumble_keys.json`).
-  - **Linux:** Native `/dev/hidraw*` out of the box (no spare dongle needed), or `--backend bumble`.
+No OS drivers or PC background apps are required on Windows, macOS, or Linux.
 
-## Quick Start (Windows)
-1. Start **`speed_speek`** (`C:\Projects\speed_speek\software\run.cmd`).
-2. Start **`fire_talker`**:
-   ```powershell
-   .\software\run_fire_talker.bat
-   ```
-3. Tap any button on the remote to wake/connect.
-4. Click any text box, **hold the Voice button**, speak into the remote, and release—`speed_speek` will show the live rolling transcript and paste it automatically!
-
-## Useful Commands
-- **Learn button codes** (to map Prime Video, Netflix, etc. in `software/config.json`):
+## Building & Flashing
+- **Waveshare ESP32-S3-Zero:**
   ```powershell
-  .\software\run_fire_talker.bat --learn
+  .\hardware\esp32s3_dongle\build_s3_zero.cmd flash
   ```
-- **List audio outputs** (for enabling `virtual_mic` with VB-Cable / PipeWire):
+- **LILYGO T-Display-S3 AMOLED:**
   ```powershell
-  .\software\run_fire_talker.bat --list-audio
+  .\hardware\esp32s3_dongle\build.cmd flash
   ```
+
+## Pairing & Reconnecting
+- **First time:** Hold **Home** on the Fire TV remote for ~10 seconds. The ESP32-S3 bonds and saves keys in NVS flash.
+- **Everyday use:** Tap **any** button on the remote to wake and auto-reconnect.
+- **Clear bond:** Hold the ESP32-S3 **BOOT** button (`GPIO0`) for ~2 seconds.
+
+## Remapping Buttons
+1. Open [docs/index.html](index.html) in **Chrome** or **Edge** (or visit the repository's GitHub Pages URL once published from `/docs`).
+2. Click **Connect ESP32-S3** and select the FireTalker COM port.
+3. Click any button, record a new shortcut or pick a media key, and click **Save to ESP32 Flash**.

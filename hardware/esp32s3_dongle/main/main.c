@@ -1,5 +1,7 @@
 #include "app_state.h"
 
+#include <stdarg.h>
+#include <string.h>
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -9,14 +11,41 @@
 
 static const char *TAG = "main";
 
-/* On LILYGO T-Display-S3 AMOLED Touch, GPIO21 is CST816 Touch IRQ (no WS2812 LED).
- * Define BOARD_S3_ZERO to enable WS2812 status LED on GPIO21. */
+/* BOOT button (GPIO0) on both LILYGO T-Display-S3 AMOLED and Waveshare ESP32-S3-Zero.
+ * On Waveshare ESP32-S3-Zero, GPIO21 drives the onboard WS2812 RGB LED. */
 #define BOOT_GPIO 0
 
 #ifdef BOARD_S3_ZERO
 #define LED_GPIO  21
 static led_strip_handle_t s_led = NULL;
+static volatile int s_flash_ticks = 0;
+static volatile uint8_t s_flash_r = 0, s_flash_g = 0, s_flash_b = 0;
+
+static void trigger_led_flash(uint8_t r, uint8_t g, uint8_t b, int ticks) {
+    s_flash_r = r;
+    s_flash_g = g;
+    s_flash_b = b;
+    s_flash_ticks = ticks;
+}
+
+/* Lightweight LED-backed replacements for AMOLED UI hooks on ESP32-S3-Zero */
+void amoled_ui_init(void) {}
+void amoled_ui_set_state(app_led_state_t state) { (void)state; }
+void amoled_ui_set_opus_frames(uint32_t frames) { (void)frames; }
+void amoled_ui_set_button(const char *btn_name) {
+    if (btn_name && strcmp(btn_name, "VOICE") != 0) {
+        /* Quick cyan flash (~150 ms) on button press */
+        trigger_led_flash(0, 28, 36, 3);
+    }
+}
+void amoled_ui_log(const char *fmt, ...) {
+    if (fmt && (strstr(fmt, "KEYMAP SAVED") || strstr(fmt, "KEYMAP RESET"))) {
+        /* Brief white flash (~300 ms) when keymap is saved/reset via WebSerial */
+        trigger_led_flash(32, 32, 32, 6);
+    }
+}
 #endif
+
 static volatile app_led_state_t s_led_state = APP_LED_SCANNING;
 
 void app_set_led_state(app_led_state_t state) {
@@ -34,7 +63,10 @@ static void led_and_button_task(void *arg) {
     while (1) {
         if (gpio_get_level(BOOT_GPIO) == 0) {
             hold_ticks++;
-            if (hold_ticks == 20) { /* ~2 seconds */
+            if (hold_ticks == 40) { /* ~2 seconds at 50 ms tick */
+#ifdef BOARD_S3_ZERO
+                trigger_led_flash(36, 0, 36, 12); /* Purple flash on bond clear */
+#endif
                 ble_fire_remote_clear_bonds_and_scan();
             }
         } else {
@@ -44,27 +76,41 @@ static void led_and_button_task(void *arg) {
 #ifdef BOARD_S3_ZERO
         if (s_led) {
             uint8_t r = 0, g = 0, b = 0;
-            switch (s_led_state) {
-                case APP_LED_SCANNING:
-                    b = (phase % 2 == 0) ? 24 : 4;
-                    break;
-                case APP_LED_CONNECTED:
-                    g = 12;
-                    break;
-                case APP_LED_MIC_LIVE:
-                    r = 48;
-                    break;
-                case APP_LED_ERROR:
-                    r = 32;
-                    b = 16;
-                    break;
+            if (s_flash_ticks > 0) {
+                r = s_flash_r;
+                g = s_flash_g;
+                b = s_flash_b;
+                s_flash_ticks--;
+            } else {
+                switch (s_led_state) {
+                    case APP_LED_SCANNING: {
+                        /* Smooth breathing blue while searching for remote */
+                        int step = phase % 24;
+                        int level = (step < 12) ? step : (24 - step);
+                        b = (uint8_t)(4 + level * 3);
+                        break;
+                    }
+                    case APP_LED_CONNECTED:
+                        /* Solid dim green when connected & ready */
+                        g = 16;
+                        break;
+                    case APP_LED_MIC_LIVE:
+                        /* Bright red during active voice recording */
+                        r = 56;
+                        break;
+                    case APP_LED_ERROR:
+                        /* Purple on error */
+                        r = 32;
+                        b = 32;
+                        break;
+                }
             }
             led_strip_set_pixel(s_led, 0, r, g, b);
             led_strip_refresh(s_led);
         }
         phase++;
 #endif
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(50));
     }
 }
 
@@ -85,7 +131,7 @@ void app_main(void) {
     gpio_config(&btn_cfg);
 
 #ifdef BOARD_S3_ZERO
-    /* Configure onboard WS2812 RGB LED (GPIO21) */
+    /* Configure onboard WS2812 RGB LED (GPIO21 on Waveshare ESP32-S3-Zero) */
     led_strip_config_t strip_cfg = {
         .strip_gpio_num = LED_GPIO,
         .max_leds = 1,
@@ -101,11 +147,16 @@ void app_main(void) {
     }
 #endif
 
+    keymap_init();
     amoled_ui_init();
     opus_bridge_init();
     usb_device_init();
     ble_fire_remote_init();
 
     xTaskCreate(led_and_button_task, "led_btn", 3072, NULL, 2, NULL);
-    ESP_LOGI(TAG, "FireTalker ESP32-S3 bridge booted!");
+#ifdef BOARD_S3_ZERO
+    ESP_LOGI(TAG, "FireTalker ESP32-S3-Zero bridge booted!");
+#else
+    ESP_LOGI(TAG, "FireTalker ESP32-S3 AMOLED bridge booted!");
+#endif
 }

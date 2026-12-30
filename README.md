@@ -1,100 +1,77 @@
 # FireTalker
 
-**Turn an Amazon Fire TV Voice Remote into a universal Windows & Linux shortcut/macro controller and wireless handheld microphone—using the remote's own onboard microphone.**
+**ESP32-S3 firmware that turns an Amazon Fire TV / Fire Stick Voice Remote into a plug-and-play USB Microphone and USB Keyboard/Media controller—with zero drivers and zero PC software.**
 
-Inspired by [RemoteFlow](https://github.com/JosssphZhou/RemoteFlow) and [Vial](https://get.vial.today/) / QMK, **FireTalker** unlocks both the buttons and the built-in microphone of Amazon Alexa Voice Remotes (tested on `B0CJZFM5NB`, `VID=0x0171 PID=0x042F`) on **Windows and Linux** without custom kernel drivers or Test Signing Mode.
-
----
-
-## Why FireTalker?
-
-Most PC remote utilities only trigger your computer's own microphone when you press a remote's voice button. **FireTalker captures audio directly from the remote's onboard microphone:**
-
-- **Onboard Remote Mic (16 kHz Opus over BLE HID):** Holding the **Voice** button enables the remote's microphone via HID output report `0xF2`, receives compressed 80-byte **Opus** audio packets over HID input report `0xF0`, and decodes them in real time to 16 kHz mono PCM (`libopus` via PyAV).
-- **Clean Architecture (Hardware Controller ≠ STT Engine):** FireTalker does **not** bundle heavy speech-to-text models. Instead, it streams the remote's live 16 kHz PCM audio to:
-  1. **Localhost TCP Audio Bridge (`127.0.0.1:47621`)** — plugs directly into dictation engines (such as `speed_speek`) with live level metering and zero virtual audio cables.
-  2. **Optional Virtual Microphone Output** — routes live PCM to **VB-Cable** (Windows) or a **PipeWire** virtual sink (Linux) so *any* app (Discord, browser, voice typing, etc.) can use the remote as a microphone.
-- **Vial / QMK-Inspired Visual Configurator (`http://127.0.0.1:47622`):**
-  - Interactive SVG of the physical Fire TV remote with **live press highlighting** and **Press-to-Select**.
-  - **Tap + Hold (Long Press)** actions per button.
-  - **Layers** (`Layer 0 Base` + `Layer 1 Fn` with transparent fallback).
-  - **Keystroke Recorder** and **Multi-step Macro Builder** (keystrokes, typed text snippets, millisecond delays, URLs, shell commands).
-  - **On-Screen D-Pad Action Wheel** (toggle with **Menu**, navigate with **D-pad**, confirm with **Center**).
-  - **Live Hot-Reload** — saves to `software/config.json` and applies immediately without restarting.
-  - **System Tray Icon** for silent background use.
+Plug the flashed ESP32-S3 into Windows, macOS, or Linux and it immediately appears as:
+- **USB Microphone (`FireTalker Remote Mic`)** — decodes the remote's onboard 16 kHz Opus microphone over BLE directly on the ESP32-S3 and streams standard UAC 1.0 PCM audio over USB.
+- **USB HID Keyboard & Media Controller (`FireTalker HID`)** — sends customizable keystrokes, shortcuts, and media controls.
+- **WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard flash (ready for GitHub Pages).
 
 ---
 
-## Cross-Platform Bluetooth Architecture
+## Supported Boards (Two Separate Firmware Targets)
 
-| Platform | Transport | Notes |
+| Board | Features | Build & Flash Script |
 | --- | --- | --- |
-| **Linux** | Native `/dev/hidraw*` (default) or `bumble` | Works out of the box with your built-in Bluetooth adapter via BlueZ (`bluetoothctl`). |
-| **Windows** | Dedicated USB Bluetooth dongle + [Google Bumble](https://github.com/google/bumble) (WinUSB via [Zadig](https://zadig.akeo.ie/)) | Windows' inbox `hidbthle.inf` rejects the Fire TV remote's HID report descriptor with Code 10 and locks service `0x1812` from user-space. Binding a dedicated USB Bluetooth dongle to Microsoft's signed **WinUSB** driver lets `bumble` speak BLE HCI directly in user-space—no Test Signing Mode, no anti-cheat conflicts, and full SMP bonding with auto-reconnect. |
+| **Waveshare ESP32-S3-Zero** | Compact dongle, onboard WS2812 RGB status LED on GPIO21 (no PSRAM) | `.\hardware\esp32s3_dongle\build_s3_zero.cmd flash` |
+| **LILYGO T-Display-S3 AMOLED** | Live 240x536 AMOLED status & button log display (8 MB Octal PSRAM) | `.\hardware\esp32s3_dongle\build.cmd flash` |
+
+### ESP32-S3-Zero LED Status Colors
+- **Breathing Blue** — Searching / waiting for Fire TV remote
+- **Solid Dim Green** — Remote connected & ready
+- **Bright Red** — Voice button held (active mic recording)
+- **Quick Cyan Flash** — Button pressed
+- **Quick White Flash** — Keymap saved via WebSerial
+- **Purple Flash** — Clearing BLE bonds (hold **BOOT** for 2 seconds) or error
 
 ---
 
 ## Quick Start
 
-### 1. Install Dependencies
-```bash
-python -m venv software/.venv
-```
-- **Windows:**
+### 1. Flash Your ESP32-S3
+Hold **BOOT** while plugging the ESP32-S3 into USB, then run the script for your board (requires ESP-IDF v5.3.2):
+- **Waveshare ESP32-S3-Zero:**
   ```powershell
-  .\software\.venv\Scripts\pip.exe install -r software\requirements.txt
+  .\hardware\esp32s3_dongle\build_s3_zero.cmd flash
   ```
-- **Linux:**
-  ```bash
-  ./software/.venv/bin/pip install -r software/requirements.txt
+- **LILYGO T-Display-S3 AMOLED:**
+  ```powershell
+  .\hardware\esp32s3_dongle\build.cmd flash
   ```
 
-### 2. Pair Your Remote
+### 2. Pair Your Fire TV Remote (Once)
+1. Plug the flashed ESP32-S3 into any computer.
+2. Hold the **Home** button on your Fire TV Voice Remote for ~10 seconds until it enters pairing mode.
+3. The ESP32-S3 automatically pairs and bonds (saved in NVS flash). After bonding, tapping **any** button wakes and reconnects automatically.
+   - *(To pair a different remote later, hold the ESP32's **BOOT** button for 2 seconds to clear bonds.)*
 
-#### On Windows (Dedicated USB Bluetooth Dongle)
-1. Open [Zadig](https://zadig.akeo.ie/) → **Options → List All Devices**, select your dedicated USB Bluetooth dongle, choose **WinUSB**, and click **Replace Driver**.
-   - *(If your dongle uses a Realtek chipset such as RTL8761BU, place `rtl8761bu_fw.bin` and `rtl8761bu_config.bin` in Bumble's Realtek firmware cache—see [Bumble Realtek docs](https://google.github.io/bumble/drivers/realtek.html).)*
-2. Copy `software/config.example.json` to `software/config.json` and set `transport.bumble_usb` to your dongle's `usb:VID:PID`.
-3. Hold **Home** on the Fire TV remote for ~10 seconds to enter pairing mode, then run:
-   ```powershell
-   .\software\run_fire_talker.bat --scan --open-ui
-   ```
-   Once paired, keys are saved in `software/bumble_keys.json` and future launches reconnect automatically.
-
-#### On Linux (Native `/dev/hidraw*`)
-1. Hold **Home** on the remote for ~10 seconds, then pair/trust/connect it via `bluetoothctl`.
-2. Add a udev rule so your user can read/write the remote's `hidraw` node:
-   ```udev
-   KERNEL=="hidraw*", ATTRS{idVendor}=="0171", MODE="0660", GROUP="plugdev"
-   ```
-3. Run:
-   ```bash
-   PYTHONPATH=software ./software/.venv/bin/python -m fire_talker --open-ui
-   ```
-
-### 3. Configure Buttons & Macros
-- Open **`http://127.0.0.1:47622`** (or right-click the system tray icon → **Configure Remote…**).
-- On Windows, double-click `software/run_tray.cmd` to run silently in the system tray.
+### 3. Use It Anywhere (Zero Drivers, Zero PC Install)
+- Select **`FireTalker Remote Mic`** as your microphone in any app (such as `speed_speek`, Discord, or OS dictation).
+- By default, holding **Voice** activates the remote mic and holds **`Alt+Win`** so dictation apps trigger automatically.
 
 ---
 
-## TCP Audio Bridge Protocol (`127.0.0.1:47621`)
+## Remapping Buttons (WebSerial / GitHub Pages)
 
-Any local dictation app can receive live 16 kHz mono `s16le` PCM from FireTalker by listening on TCP port `47621` with a 5-byte big-endian header (`!BI`: 1-byte `msg_type` + 4-byte `payload_len`):
+Open **`docs/index.html`** in **Google Chrome** or **Microsoft Edge** (either locally or hosted via GitHub Pages from the `/docs` folder):
+1. Click **Connect ESP32-S3** and select the FireTalker COM port.
+2. Click any button on the interactive Fire TV remote diagram (or press the physical button to highlight it live).
+3. Record a keyboard shortcut, pick a media key, or build a 2-step sequence.
+4. Click **Save to ESP32 Flash** — your keymap is stored in the ESP32-S3's onboard NVS flash and travels with the dongle to any computer.
 
-| `msg_type` | Name | Payload |
-| --- | --- | --- |
-| `0x01` | `START` | UTF-8 source label (e.g. `Fire TV Remote`) |
-| `0x02` | `AUDIO` | Raw 16 kHz mono signed 16-bit little-endian PCM (`s16le`) |
-| `0x03` | `STOP` | Empty (finalize & paste) |
-| `0x04` | `CANCEL` | Empty (discard) |
+### Default Button Map
+| Remote Button | Default Output |
+| --- | --- |
+| **Voice** (hold) | `Alt+Win` (held while speaking) + live USB Mic |
+| **D-pad / Select / Back** | Arrow keys / `Enter` / `Backspace` |
+| **Play/Pause, Vol+, Vol-, Mute** | Standard USB media keys |
+| **Rewind / Fast-Forward** | `Ctrl+Z` / `Ctrl+Y` |
+| **TV Icon** | `Alt+Tab` |
+| **Home** | `Ctrl+A`, `Ctrl+C` |
+| **Menu** | Context Menu (`App`) |
+| **Prime / Netflix / Disney+ / Peacock** | `Ctrl+C` / `Ctrl+A` / `Ctrl+V` / `Esc` |
 
 ---
-
-## Acknowledgements
-- Inspired by [RemoteFlow](https://github.com/JosssphZhou/RemoteFlow) and [Vial](https://get.vial.today/) / QMK.
-- Fire TV BLE HID voice protocol (`0xF0` Opus / `0xF2` mic enable) informed by [ha-bt-remote-voice](https://github.com/sabaatworld/ha-bt-remote-voice) and `fire-remote-client`.
-- User-space USB BLE HCI powered by [Google Bumble](https://github.com/google/bumble).
 
 ## License
 Public Domain ([The Unlicense](LICENSE)) — free to use, remix, modify, or redistribute for any purpose, with no attribution required.

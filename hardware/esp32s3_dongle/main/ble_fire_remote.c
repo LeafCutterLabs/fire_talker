@@ -205,7 +205,28 @@ static int on_mtu_exchanged(uint16_t conn_handle, const struct ble_gatt_error *e
     return 0;
 }
 
+static bool is_bonded_peer(const ble_addr_t *addr) {
+    ble_addr_t peers[4];
+    int num_peers = 0;
+    if (ble_store_util_bonded_peers(peers, &num_peers, 4) != 0) {
+        return false;
+    }
+    for (int i = 0; i < num_peers; i++) {
+        if (ble_addr_cmp(&peers[i], addr) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static bool adv_is_fire_remote(const struct ble_gap_disc_desc *disc) {
+    /* Reconnect immediately to an already-bonded remote even on directed/empty wake-up advs */
+    if (is_bonded_peer(&disc->addr)) {
+        return true;
+    }
+    if (disc->length_data == 0 || disc->data == NULL) {
+        return false;
+    }
     struct ble_hs_adv_fields fields;
     if (ble_hs_adv_parse_fields(&fields, disc->data, disc->length_data) != 0) {
         return false;
@@ -342,8 +363,8 @@ static int gap_event_cb(struct ble_gap_event *event, void *arg) {
 static void start_scan(void) {
     struct ble_gap_disc_params params = {
         .itvl = 0x0030,
-        .window = 0x0020,
-        .filter_duplicates = 1,
+        .window = 0x0030,
+        .filter_duplicates = 0,
         .passive = 0,
     };
     int rc = ble_gap_disc(BLE_OWN_ADDR_PUBLIC, BLE_HS_FOREVER, &params, gap_event_cb, NULL);

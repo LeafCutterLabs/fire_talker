@@ -1,8 +1,11 @@
 #include "app_state.h"
 
+#include <stdarg.h>
+#include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/task.h"
 #include "tinyusb.h"
 #include "tusb_cdc_acm.h"
@@ -65,7 +68,7 @@ static const char *s_string_desc[] = {
     "FT-S3-0001",                  /* 3: Serial */
     "FireTalker HID",              /* 4: HID Interface */
     "FireTalker Remote Mic",       /* 5: UAC Microphone Interface */
-    "FireTalker Debug Log",        /* 6: CDC Debug Console */
+    "FireTalker Config/Log",       /* 6: CDC Config + Debug Console */
 };
 
 /* --- UAC 1.0 Microphone State & Callbacks --- */
@@ -216,17 +219,182 @@ static void send_consumer(uint16_t usage) {
     tud_hid_report(HID_RID_CONSUMER, &usage, sizeof(usage));
 }
 
+/* --- USB CDC WebSerial Configurator Protocol (@FT: lines) --- */
+#define CDC_LINE_MAX 128
+static QueueHandle_t s_cdc_cmd_queue = NULL;
+static char s_cdc_rx_line[CDC_LINE_MAX];
+static size_t s_cdc_rx_len = 0;
+
+static void cdc_send_line(const char *fmt, ...) {
+    if (!tud_mounted()) {
+        return;
+    }
+    char buf[160];
+    va_list ap;
+    va_start(ap, fmt);
+    int n = vsnprintf(buf, sizeof(buf) - 2, fmt, ap);
+    va_end(ap);
+    if (n <= 0) {
+        return;
+    }
+    if (n > (int)(sizeof(buf) - 3)) {
+        n = (int)(sizeof(buf) - 3);
+    }
+    buf[n++] = '\r';
+    buf[n++] = '\n';
+    tinyusb_cdcacm_write_queue(TINYUSB_CDC_ACM_0, (const uint8_t *)buf, (size_t)n);
+    tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(20));
+}
+
+static void cdc_send_full_map(void) {
+    cdc_send_line("@FT:MAP_BEGIN");
+    for (int i = 0; i < FT_BTN_COUNT; i++) {
+        const ft_binding_t *b = keymap_get((ft_button_id_t)i);
+        if (!b) continue;
+        cdc_send_line("@FT:BTN %s %u %u %u %u %u %u",
+                      keymap_button_name((ft_button_id_t)i),
+                      (unsigned)b->type,
+                      (unsigned)b->mod1,
+                      (unsigned)b->key1,
+                      (unsigned)b->hold,
+                      (unsigned)b->mod2,
+                      (unsigned)b->key2);
+    }
+    cdc_send_line("@FT:MAP_END");
+}
+
+static void cdc_handle_cmd(const char *line) {
+    if (strcmp(line, "PING") == 0) {
+        cdc_send_line("@FT:PONG");
+        return;
+    }
+    if (strcmp(line, "GET") == 0) {
+        cdc_send_full_map();
+        return;
+    }
+    if (strcmp(line, "SAVE") == 0) {
+        bool ok = keymap_save();
+        cdc_send_line(ok ? "@FT:OK SAVE" : "@FT:ERR SAVE");
+        if (ok) {
+            amoled_ui_log("KEYMAP SAVED");
+        }
+        return;
+    }
+    if (strcmp(line, "RESET") == 0) {
+        keymap_reset_defaults();
+        cdc_send_line("@FT:OK RESET");
+        cdc_send_full_map();
+        amoled_ui_log("KEYMAP RESET");
+        return;
+    }
+    if (strncmp(line, "SET ", 4) == 0) {
+        char name[32];
+        unsigned type = 0, mod1 = 0, key1 = 0, hold = 0, mod2 = 0, key2 = 0;
+        int parsed = sscanf(line + 4, "%31s %u %u %u %u %u %u",
+                            name, &type, &mod1, &key1, &hold, &mod2, &key2);
+        ft_button_id_t btn = keymap_button_from_name(name);
+        if (parsed == 7 && btn != FT_BTN_NONE && type <= FT_ACT_KBD_SEQ) {
+            ft_binding_t b = {
+                .type = (uint8_t)type,
+                .mod1 = (uint8_t)mod1,
+                .key1 = (uint16_t)key1,
+                .hold = (uint8_t)(hold ? 1 : 0),
+                .mod2 = (uint8_t)mod2,
+                .key2 = (uint8_t)key2,
+            };
+            keymap_set(btn, &b);
+            cdc_send_line("@FT:OK SET %s", name);
+        } else {
+            cdc_send_line("@FT:ERR SET");
+        }
+        return;
+    }
+}
+
+static void cdc_rx_cb(int itf, cdcacm_event_t *event) {
+    (void)event;
+    uint8_t buf[64];
+    size_t rx_size = 0;
+    while (tinyusb_cdcacm_read(itf, buf, sizeof(buf), &rx_size) == ESP_OK && rx_size > 0) {
+        for (size_t i = 0; i < rx_size; i++) {
+            char c = (char)buf[i];
+            if (c == '\r' || c == '\n') {
+                if (s_cdc_rx_len > 0) {
+                    s_cdc_rx_line[s_cdc_rx_len] = '\0';
+                    if (s_cdc_cmd_queue) {
+                        xQueueSend(s_cdc_cmd_queue, s_cdc_rx_line, 0);
+                    }
+                    s_cdc_rx_len = 0;
+                }
+            } else if (s_cdc_rx_len < CDC_LINE_MAX - 1) {
+                s_cdc_rx_line[s_cdc_rx_len++] = c;
+            }
+        }
+    }
+}
+
+static void cdc_cfg_task(void *arg) {
+    (void)arg;
+    char line[CDC_LINE_MAX];
+    while (1) {
+        if (xQueueReceive(s_cdc_cmd_queue, line, portMAX_DELAY) == pdTRUE) {
+            cdc_handle_cmd(line);
+        }
+    }
+}
+
 void usb_hid_release_all(void) {
     send_kbd(0, 0);
     send_consumer(0);
 }
 
+static void execute_binding_press(ft_button_id_t btn) {
+    const char *name = keymap_button_name(btn);
+    amoled_ui_set_button(name);
+    cdc_send_line("@FT:PRESS %s", name);
+
+    const ft_binding_t *b = keymap_get(btn);
+    if (!b || b->type == FT_ACT_NONE) {
+        return;
+    }
+    switch (b->type) {
+        case FT_ACT_KBD:
+            if (b->hold) {
+                send_kbd(b->mod1, (uint8_t)b->key1);
+            } else {
+                send_kbd_tap(b->mod1, (uint8_t)b->key1);
+            }
+            break;
+        case FT_ACT_CONSUMER:
+            send_consumer(b->key1);
+            break;
+        case FT_ACT_KBD_SEQ:
+            send_kbd_tap(b->mod1, (uint8_t)b->key1);
+            if (b->mod2 || b->key2) {
+                vTaskDelay(pdMS_TO_TICKS(30));
+                send_kbd_tap(b->mod2, b->key2);
+            }
+            break;
+        default:
+            break;
+    }
+}
+
 void usb_hid_voice_state(bool active) {
-    /* Hold Alt+Win while Voice button is held so speed_speek records from FireTalker Remote Mic! */
+    const ft_binding_t *b = keymap_get(FT_BTN_VOICE);
     if (active) {
-        send_kbd(KEYBOARD_MODIFIER_LEFTALT | KEYBOARD_MODIFIER_LEFTGUI, 0);
+        cdc_send_line("@FT:PRESS VOICE");
+        if (b && b->type == FT_ACT_KBD) {
+            send_kbd(b->mod1, (uint8_t)b->key1);
+        } else if (b && b->type == FT_ACT_CONSUMER) {
+            send_consumer(b->key1);
+        }
     } else {
-        send_kbd(0, 0);
+        if (b && b->type == FT_ACT_CONSUMER) {
+            send_consumer(0);
+        } else {
+            send_kbd(0, 0);
+        }
     }
 }
 
@@ -239,18 +407,24 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
         uint8_t k = data[0];
         if (k == 0x00) {
             send_kbd(0, 0);
+            send_consumer(0);
             return;
         }
+        ft_button_id_t btn = FT_BTN_NONE;
         switch (k) {
-            case 0x52: amoled_ui_set_button("UP"); send_kbd(0, HID_KEY_ARROW_UP); break;
-            case 0x51: amoled_ui_set_button("DOWN"); send_kbd(0, HID_KEY_ARROW_DOWN); break;
-            case 0x50: amoled_ui_set_button("LEFT"); send_kbd(0, HID_KEY_ARROW_LEFT); break;
-            case 0x4F: amoled_ui_set_button("RIGHT"); send_kbd(0, HID_KEY_ARROW_RIGHT); break;
+            case 0x52: btn = FT_BTN_UP; break;
+            case 0x51: btn = FT_BTN_DOWN; break;
+            case 0x50: btn = FT_BTN_LEFT; break;
+            case 0x4F: btn = FT_BTN_RIGHT; break;
             case 0x58: /* Center (Select) on B0CJZFM5NB */
-            case 0x28: amoled_ui_set_button("SELECT"); send_kbd(0, HID_KEY_ENTER); break;
+            case 0x28: btn = FT_BTN_SELECT; break;
             case 0xF1: /* Back on B0CJZFM5NB */
-            case 0x29: amoled_ui_set_button("BACK"); send_kbd(0, HID_KEY_BACKSPACE); break;
+            case 0x29: btn = FT_BTN_BACK; break;
+            case 0x65: btn = FT_BTN_MENU; break;
             default: break;
+        }
+        if (btn != FT_BTN_NONE) {
+            execute_binding_press(btn);
         }
         return;
     }
@@ -262,49 +436,37 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
             send_kbd(0, 0);
             return;
         }
+        ft_button_id_t btn = FT_BTN_NONE;
         switch (usage) {
-            case 0x00CD: /* Play/Pause */
-            case 0x00E2: /* Mute */
-            case 0x00E9: /* Vol+ */
-            case 0x00EA: /* Vol- */
-                send_consumer(usage);
-                break;
-            case 0x00B4: /* Rewind -> Ctrl+Z */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_Z);
-                break;
-            case 0x00B3: /* Fast-Forward -> Ctrl+Y */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_Y);
-                break;
-            case 0x008D: /* TV Icon -> Alt+Tab */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTALT, HID_KEY_TAB);
-                break;
-            case 0x0223: /* Home -> Ctrl+A, Ctrl+C */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_A);
-                vTaskDelay(pdMS_TO_TICKS(30));
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_C);
-                break;
-            default:
-                break;
+            case 0x0040: btn = FT_BTN_MENU; break;
+            case 0x00CD: btn = FT_BTN_PLAY_PAUSE; break;
+            case 0x00E2: btn = FT_BTN_MUTE; break;
+            case 0x00E9: btn = FT_BTN_VOL_UP; break;
+            case 0x00EA: btn = FT_BTN_VOL_DOWN; break;
+            case 0x00B4: btn = FT_BTN_REWIND; break;
+            case 0x00B3: btn = FT_BTN_FAST_FORWARD; break;
+            case 0x008D: btn = FT_BTN_TV_GUIDE; break;
+            case 0x0223: btn = FT_BTN_HOME; break;
+            case 0x0224: btn = FT_BTN_BACK; break;
+            default: break;
+        }
+        if (btn != FT_BTN_NONE) {
+            execute_binding_press(btn);
         }
         return;
     }
 
     if (report_id == 0xEF && len >= 1) {
+        ft_button_id_t btn = FT_BTN_NONE;
         switch (data[0]) {
-            case 0xA1: /* Prime -> Ctrl+C */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_C);
-                break;
-            case 0xA2: /* Netflix -> Ctrl+A */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_A);
-                break;
-            case 0xA3: /* Disney+ -> Ctrl+V */
-                send_kbd_tap(KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_V);
-                break;
-            case 0xA4: /* Peacock -> Esc */
-                send_kbd_tap(0, HID_KEY_ESCAPE);
-                break;
-            default:
-                break;
+            case 0xA1: btn = FT_BTN_APP_PRIME; break;
+            case 0xA2: btn = FT_BTN_APP_NETFLIX; break;
+            case 0xA3: btn = FT_BTN_APP_DISNEY; break;
+            case 0xA4: btn = FT_BTN_APP_PEACOCK; break;
+            default: break;
+        }
+        if (btn != FT_BTN_NONE) {
+            execute_binding_press(btn);
         }
     }
 }
@@ -318,14 +480,20 @@ void usb_device_init(void) {
         .configuration_descriptor = s_config_desc,
     };
     ESP_ERROR_CHECK(tinyusb_driver_install(&tusb_cfg));
+    s_cdc_cmd_queue = xQueueCreate(8, CDC_LINE_MAX);
+    xTaskCreate(cdc_cfg_task, "cdc_cfg", 4096, NULL, 3, NULL);
     tinyusb_config_cdcacm_t acm_cfg = {
         .usb_dev = TINYUSB_USBDEV_0,
         .cdc_port = TINYUSB_CDC_ACM_0,
-        .rx_unread_buf_sz = 64,
+        .rx_unread_buf_sz = 128,
+        .callback_rx = &cdc_rx_cb,
+        .callback_rx_wanted_char = NULL,
+        .callback_line_state_changed = NULL,
+        .callback_line_coding_changed = NULL,
     };
     if (tusb_cdc_acm_init(&acm_cfg) == ESP_OK) {
         esp_tusb_init_console(TINYUSB_CDC_ACM_0);
     }
     xTaskCreatePinnedToCore(uac_audio_pump_task, "uac_mic", 3072, NULL, 6, NULL, 1);
-    ESP_LOGI(TAG, "TinyUSB composite UAC1 Mic (16 kHz) + HID + CDC initialized");
+    ESP_LOGI(TAG, "TinyUSB composite UAC1 Mic (16 kHz) + HID + CDC Config initialized");
 }

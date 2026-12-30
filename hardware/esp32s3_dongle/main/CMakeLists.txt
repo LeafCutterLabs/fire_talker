@@ -1,10 +1,17 @@
+set(MAIN_SRCS
+    "main.c"
+    "keymap.c"
+    "usb_device.c"
+    "ble_fire_remote.c"
+    "opus_bridge.c"
+)
+
+if(NOT BOARD_S3_ZERO)
+    list(APPEND MAIN_SRCS "amoled_ui.c")
+endif()
+
 idf_component_register(
-    SRCS
-        "main.c"
-        "usb_device.c"
-        "ble_fire_remote.c"
-        "opus_bridge.c"
-        "amoled_ui.c"
+    SRCS ${MAIN_SRCS}
     INCLUDE_DIRS "."
     REQUIRES
         bt
@@ -15,6 +22,10 @@ idf_component_register(
         esp_audio_codec
         led_strip
 )
+
+if(BOARD_S3_ZERO)
+    target_compile_definitions(${COMPONENT_LIB} PRIVATE BOARD_S3_ZERO=1)
+endif()
 
 # Enable TinyUSB UAC 1.0 Microphone (16 kHz mono 16-bit) alongside HID
 idf_component_get_property(tusb_lib espressif__tinyusb COMPONENT_LIB)
