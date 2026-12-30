@@ -2,15 +2,15 @@
 
 ![FireTalker — Fire TV Remote to USB Mic & Keyboard Bridge](media/hero_banner.jpg)
 
-**ESP32-S3 firmware that turns an official Amazon Fire TV Voice Remote into a plug-and-play USB Microphone (using the remote's own built-in mic!) and USB Keyboard/Media controller—with zero drivers and zero PC software.**
+**No drivers. No PC software. No additional setup.** Just flash the ESP32-S3, pair your official Amazon Fire TV Voice Remote once, plug it into any Windows, macOS, or Linux computer, and it works immediately—giving you **both the remote's own built-in microphone** (as a standard USB Mic) **and customizable keyboard/media shortcuts** (as a standard USB Keyboard).
 
 > [!NOTE]
 > **Tested Remote Compatibility:** FireTalker has **only been tested with the official [Amazon Alexa Voice Remote (`B0CJZFM5NB`)](https://www.amazon.com/dp/B0CJZFM5NB)**. Other Fire TV remote revisions or third-party clones may use different BLE HID / Opus audio report formats and are untested.
 
-Plug a flashed ESP32-S3 into Windows, macOS, or Linux and it immediately appears as:
+Plug the flashed ESP32-S3 into any computer and it immediately enumerates using built-in OS drivers as:
 - **Built-in USB Microphone (`FireTalker Remote Mic`)** — captures audio directly from the **remote's onboard microphone** (not your PC's mic), decodes 16 kHz Opus over BLE directly on the ESP32-S3, and streams standard UAC 1.0 PCM audio over USB.
 - **USB HID Keyboard & Media Controller (`FireTalker HID`)** — sends customizable keystrokes, shortcuts, and media controls for AI workflows (Claude, Codex, Gemini, T3) or any desktop app.
-- **WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard NVS flash (ready for GitHub Pages).
+- **Optional WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard NVS flash (ready for GitHub Pages)—still with zero drivers or PC install.
 
 ---
 
