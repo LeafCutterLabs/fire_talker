@@ -11,6 +11,12 @@ software/bumble_keys.json
 media/*.wav
 media/*.bin
 
+# ESP-IDF build outputs
+hardware/esp32s3_dongle/build/
+hardware/esp32s3_dongle/managed_components/
+hardware/esp32s3_dongle/sdkconfig
+hardware/esp32s3_dongle/sdkconfig.old
+
 # Local workspace / agent state & template files
 AGENTS.md
 CLAUDE.md
