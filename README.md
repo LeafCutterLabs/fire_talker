@@ -97,4 +97,4 @@ Any local dictation app can receive live 16 kHz mono `s16le` PCM from FireTalker
 - User-space USB BLE HCI powered by [Google Bumble](https://github.com/google/bumble).
 
 ## License
-MIT — see [LICENSE](LICENSE).
+Public Domain ([The Unlicense](LICENSE)) — free to use, remix, modify, or redistribute for any purpose, with no attribution required.
