@@ -10,7 +10,7 @@
 Plug the flashed ESP32-S3 into any computer and it immediately enumerates using built-in OS drivers as:
 - **Built-in USB Microphone (`FireTalker Remote Mic`)** — captures audio directly from the **remote's onboard microphone** (not your PC's mic), decodes 16 kHz Opus over BLE directly on the ESP32-S3, and streams standard UAC 1.0 PCM audio over USB.
 - **USB HID Keyboard & Media Controller (`FireTalker HID`)** — sends customizable keystrokes, shortcuts, and media controls for AI workflows (Claude, Codex, Gemini, T3) or any desktop app.
-- **Optional WebSerial Button Remapper (`docs/index.html`)** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard NVS flash (ready for GitHub Pages)—still with zero drivers or PC install.
+- **Optional WebSerial Button Remapper ([Open Online](https://leafcutterlabs.github.io/fire_talker/))** — remap any button in Chrome or Edge and save directly to the ESP32-S3's onboard NVS flash—still with zero drivers or PC install.
 
 ---
 
@@ -40,8 +40,8 @@ Remap any button on the Fire TV remote directly in **Google Chrome** or **Micros
 
 ![FireTalker WebSerial Configurator](media/web_configurator.png)
 
-- **Open locally:** Double-click [`docs/index.html`](docs/index.html) in Chrome or Edge.
-- **Or via GitHub Pages:** Enable Pages from `main` → `/docs`.
+- **Open online (GitHub Pages):** **[https://leafcutterlabs.github.io/fire_talker/](https://leafcutterlabs.github.io/fire_talker/)** (Chrome or Edge)
+- **Or open locally:** Double-click [`docs/index.html`](docs/index.html) in Chrome or Edge.
 - Click **Connect ESP32-S3**, pick the FireTalker COM port, click any button (or press it on the remote to highlight it live), record a shortcut / pick a media key / build a 2-step sequence, and click **Save to ESP32 Flash**.
 
 ---
