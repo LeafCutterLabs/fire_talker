@@ -240,128 +240,106 @@
 
 <main>
   <section class="panel remote-pane">
-    <svg class="remote-svg" viewBox="0 0 220 565" id="remoteSvg">
-      <!-- Matte-black Fire TV remote body -->
-      <rect x="20" y="10" width="180" height="545" rx="34" fill="#1b1e26" stroke="#32394a" stroke-width="2" />
+    <svg class="remote-svg" viewBox="0 0 210 545" id="remoteSvg">
+      <!-- Matte-dark Fire TV remote silhouette (no bottom branding) -->
+      <rect x="18" y="10" width="174" height="525" rx="34" fill="#1b1e26" stroke="#333a4b" stroke-width="1.8" />
       <!-- Mic pinhole -->
-      <rect x="108" y="24" width="4" height="10" rx="2" fill="#0d0f14" stroke="#3f4759" stroke-width="0.8" />
+      <rect x="103" y="24" width="4" height="11" rx="2" fill="#0c0e13" stroke="#3d4556" stroke-width="0.7" />
 
-      <!-- POWER (visual reference, IR-only on Fire TV remote) -->
-      <g class="rbtn power" style="cursor:default;opacity:0.8;" title="Power (IR button)">
-        <circle class="shape" cx="56" cy="48" r="14" />
-        <path d="M56 41.5v5.5M52.3 43.8a5.5 5.5 0 1 0 7.4 0" fill="none" stroke="#dce2ee" stroke-width="1.6" stroke-linecap="round" pointer-events="none"/>
+      <!-- POWER (top-left, visual reference) -->
+      <g class="rbtn power" style="cursor:default;opacity:0.85;" title="Power (IR)">
+        <circle class="shape" cx="50" cy="46" r="14" />
+        <path d="M50 39.5v5.5M46.3 41.8a5.5 5.5 0 1 0 7.4 0" fill="none" stroke="#e2e8f0" stroke-width="1.7" stroke-linecap="round" pointer-events="none"/>
       </g>
 
       <!-- VOICE (Blue Mic Button) -->
-      <g class="rbtn voice" data-btn="VOICE">
-        <circle class="shape" cx="110" cy="70" r="20" />
-        <path d="M110 56.5a3.2 3.2 0 0 0-3.2 3.2v3.6a3.2 3.2 0 0 0 6.4 0v-3.6a3.2 3.2 0 0 0-3.2-3.2Zm-5.5 6.8a5.5 5.5 0 0 0 11 0m-5.5 5.5v2.2m-2.8 0h5.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/>
-        <text class="sub" x="110" y="85" data-sub="VOICE"></text>
+      <g class="rbtn voice" data-btn="VOICE" title="Voice (Mic)">
+        <circle class="shape" cx="105" cy="72" r="19" />
+        <rect x="101.5" y="61.5" width="7" height="11.5" rx="3.5" fill="#ffffff" pointer-events="none"/>
+        <path d="M98.5 70.5a6.5 6.5 0 0 0 13 0M105 77v3.2M101.5 80.2h7" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" pointer-events="none"/>
       </g>
 
-      <!-- D-PAD RING -->
-      <circle cx="110" cy="164" r="56" fill="#14171e" stroke="#2c3344" stroke-width="1.5" />
-      <g class="rbtn" data-btn="UP">
-        <path class="shape" d="M 86 114 A 54 54 0 0 1 134 114 L 124 138 A 28 28 0 0 0 96 138 Z" />
-        <text class="lbl" x="110" y="129">▲</text>
+      <!-- D-PAD RING (clean minimal vector ring matching physical remote) -->
+      <circle cx="105" cy="162" r="58" fill="#14171e" stroke="#353d4f" stroke-width="1.4" />
+      <g class="rbtn" data-btn="UP" title="Up">
+        <path class="shape" d="M 65 122 A 57 57 0 0 1 145 122 L 128 139 A 33 33 0 0 0 82 139 Z" style="stroke:#2b3140;stroke-width:1;" />
       </g>
-      <g class="rbtn" data-btn="DOWN">
-        <path class="shape" d="M 134 214 A 54 54 0 0 1 86 214 L 96 190 A 28 28 0 0 0 124 190 Z" />
-        <text class="lbl" x="110" y="207">▼</text>
+      <g class="rbtn" data-btn="DOWN" title="Down">
+        <path class="shape" d="M 145 202 A 57 57 0 0 1 65 202 L 82 185 A 33 33 0 0 0 128 185 Z" style="stroke:#2b3140;stroke-width:1;" />
       </g>
-      <g class="rbtn" data-btn="LEFT">
-        <path class="shape" d="M 60 188 A 54 54 0 0 1 60 140 L 84 150 A 28 28 0 0 0 84 178 Z" />
-        <text class="lbl" x="70" y="168">◀</text>
+      <g class="rbtn" data-btn="LEFT" title="Left">
+        <path class="shape" d="M 65 202 A 57 57 0 0 1 65 122 L 82 139 A 33 33 0 0 0 82 185 Z" style="stroke:#2b3140;stroke-width:1;" />
       </g>
-      <g class="rbtn" data-btn="RIGHT">
-        <path class="shape" d="M 160 140 A 54 54 0 0 1 160 188 L 136 178 A 28 28 0 0 0 136 150 Z" />
-        <text class="lbl" x="150" y="168">▶</text>
+      <g class="rbtn" data-btn="RIGHT" title="Right">
+        <path class="shape" d="M 145 122 A 57 57 0 0 1 145 202 L 128 185 A 33 33 0 0 0 128 139 Z" style="stroke:#2b3140;stroke-width:1;" />
       </g>
-      <g class="rbtn" data-btn="SELECT">
-        <circle class="shape" cx="110" cy="164" r="24" />
-        <text class="lbl" x="110" y="163">OK</text>
-        <text class="sub" x="110" y="174" data-sub="SELECT"></text>
+      <g class="rbtn" data-btn="SELECT" title="Center (Select)">
+        <circle class="shape" cx="105" cy="162" r="32" />
       </g>
 
-      <!-- BACK / HOME / MENU -->
-      <g class="rbtn" data-btn="BACK">
-        <circle class="shape" cx="56" cy="252" r="18" />
-        <text class="lbl" x="56" y="251">↩</text>
-        <text class="sub" x="56" y="262" data-sub="BACK"></text>
+      <!-- Row 1: BACK / HOME / MENU -->
+      <g class="rbtn" data-btn="BACK" title="Back">
+        <circle class="shape" cx="53" cy="252" r="18" />
+        <path d="M47 250h8.5a3.5 3.5 0 0 1 0 7H49M49.5 247l-3.2 3 3.2 3" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
       </g>
-      <g class="rbtn" data-btn="HOME">
-        <circle class="shape" cx="110" cy="252" r="18" />
-        <text class="lbl" x="110" y="251">⌂</text>
-        <text class="sub" x="110" y="262" data-sub="HOME"></text>
+      <g class="rbtn" data-btn="HOME" title="Home">
+        <circle class="shape" cx="105" cy="252" r="18" />
+        <path d="M97 251.5l8-6.2 8 6.2M99.5 250.5v7h11v-7" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+        <circle cx="105" cy="254.2" r="1.4" fill="#e2e8f0" pointer-events="none"/>
       </g>
-      <g class="rbtn" data-btn="MENU">
-        <circle class="shape" cx="164" cy="252" r="18" />
-        <text class="lbl" x="164" y="251">≡</text>
-        <text class="sub" x="164" y="262" data-sub="MENU"></text>
+      <g class="rbtn" data-btn="MENU" title="Menu">
+        <circle class="shape" cx="157" cy="252" r="18" />
+        <path d="M149 247h16M149 252h16M149 257h16" fill="none" stroke="#e2e8f0" stroke-width="1.9" stroke-linecap="round" pointer-events="none"/>
       </g>
 
-      <!-- REWIND / PLAY_PAUSE / FAST_FORWARD -->
-      <g class="rbtn" data-btn="REWIND">
-        <circle class="shape" cx="56" cy="302" r="18" />
-        <path d="M55.5 294.5l-5.5 4 5.5 4v-8Zm6 0l-5.5 4 5.5 4v-8Z" fill="#dce2ee" pointer-events="none"/>
-        <text class="sub" x="56" y="313" data-sub="REWIND"></text>
+      <!-- Row 2: REWIND / PLAY_PAUSE / FAST_FORWARD -->
+      <g class="rbtn" data-btn="REWIND" title="Rewind">
+        <circle class="shape" cx="53" cy="302" r="18" />
+        <path d="M52.5 297.2l-6.2 4.8 6.2 4.8v-9.6Zm6.8 0l-6.2 4.8 6.2 4.8v-9.6Z" fill="#e2e8f0" pointer-events="none"/>
       </g>
-      <g class="rbtn" data-btn="PLAY_PAUSE">
-        <circle class="shape" cx="110" cy="302" r="18" />
-        <path d="M104 294.5l6 4-6 4v-8Zm8.5 0h2v8h-2v-8Zm3.5 0h2v8h-2v-8Z" fill="#dce2ee" pointer-events="none"/>
-        <text class="sub" x="110" y="313" data-sub="PLAY_PAUSE"></text>
+      <g class="rbtn" data-btn="PLAY_PAUSE" title="Play / Pause">
+        <circle class="shape" cx="105" cy="302" r="18" />
+        <path d="M97.8 297.2l6.8 4.8-6.8 4.8v-9.6Zm9.2 0.2h2.2v9.2h-2.2v-9.2Zm4 0h2.2v9.2h-2.2v-9.2Z" fill="#e2e8f0" pointer-events="none"/>
       </g>
-      <g class="rbtn" data-btn="FAST_FORWARD">
-        <circle class="shape" cx="164" cy="302" r="18" />
-        <path d="M158.5 294.5l5.5 4-5.5 4v-8Zm6 0l5.5 4-5.5 4v-8Z" fill="#dce2ee" pointer-events="none"/>
-        <text class="sub" x="164" y="313" data-sub="FAST_FORWARD"></text>
+      <g class="rbtn" data-btn="FAST_FORWARD" title="Fast Forward">
+        <circle class="shape" cx="157" cy="302" r="18" />
+        <path d="M150.7 297.2l6.2 4.8-6.2 4.8v-9.6Zm6.8 0l6.2 4.8-6.2 4.8v-9.6Z" fill="#e2e8f0" pointer-events="none"/>
       </g>
 
-      <!-- MUTE (left) / VOL+ & VOL- ROCKER (center) / TV_GUIDE (right) — exact B0CJZFM5NB layout -->
-      <g class="rbtn" data-btn="MUTE">
-        <circle class="shape" cx="56" cy="356" r="18" />
-        <path d="M48.5 353.5h3l4-3.5v12l-4-3.5h-3v-5Zm10 0.5l4 4m0-4l-4 4" fill="none" stroke="#dce2ee" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-      </g>
-      <rect x="94" y="338" width="32" height="74" rx="16" fill="#161920" stroke="#313849" stroke-width="1.2" />
-      <g class="rbtn" data-btn="VOL_UP">
-        <path class="shape" d="M 95 354 A 15 15 0 0 1 125 354 L 125 374 L 95 374 Z" />
-        <text class="lbl" x="110" y="362" style="font-size:13px;">+</text>
-      </g>
-      <g class="rbtn" data-btn="VOL_DOWN">
-        <path class="shape" d="M 95 376 L 125 376 L 125 396 A 15 15 0 0 1 95 396 Z" />
-        <text class="lbl" x="110" y="397" style="font-size:13px;">−</text>
-      </g>
-      <g class="rbtn" data-btn="TV_GUIDE">
-        <circle class="shape" cx="164" cy="356" r="18" />
-        <path d="M158 350.5h12v7.5h-12v-7.5Zm3.5-3.2l2.5 3.2 2.5-3.2" fill="none" stroke="#dce2ee" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
-        <text class="sub" x="164" y="368" data-sub="TV_GUIDE"></text>
+      <!-- Row 3: MUTE (left) / VOL ROCKER (center) / TV (right) -->
+      <g class="rbtn" data-btn="MUTE" title="Mute">
+        <circle class="shape" cx="53" cy="354" r="18" />
+        <path d="M44.5 351.2h3.2l4.3-3.7v13l-4.3-3.7h-3.2v-5.6Zm11.2 0.6l4.4 4.4m0-4.4l-4.4 4.4" fill="none" stroke="#e2e8f0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
       </g>
 
-      <!-- 2x2 App Shortcut Buttons -->
-      <g class="rbtn app" data-btn="APP_PRIME">
-        <rect class="shape" x="40" y="428" width="66" height="28" rx="11" />
-        <text class="lbl" x="73" y="440">APP 1</text>
-        <text class="sub" x="73" y="451" data-sub="APP_PRIME"></text>
+      <!-- Tall Volume Rocker Pill -->
+      <g class="rbtn" data-btn="VOL_UP" title="Volume Up">
+        <path class="shape" d="M 87 354 A 18 18 0 0 1 123 354 L 123 379 L 87 379 Z" />
+        <path d="M105 349.5v11M99.5 355h11" fill="none" stroke="#e2e8f0" stroke-width="1.9" stroke-linecap="round" pointer-events="none"/>
       </g>
-      <g class="rbtn app" data-btn="APP_NETFLIX">
-        <rect class="shape" x="114" y="428" width="66" height="28" rx="11" />
-        <text class="lbl" x="147" y="440">APP 2</text>
-        <text class="sub" x="147" y="451" data-sub="APP_NETFLIX"></text>
-      </g>
-      <g class="rbtn app" data-btn="APP_DISNEY">
-        <rect class="shape" x="40" y="464" width="66" height="28" rx="11" />
-        <text class="lbl" x="73" y="476">APP 3</text>
-        <text class="sub" x="73" y="487" data-sub="APP_DISNEY"></text>
-      </g>
-      <g class="rbtn app" data-btn="APP_PEACOCK">
-        <rect class="shape" x="114" y="464" width="66" height="28" rx="11" />
-        <text class="lbl" x="147" y="476">APP 4</text>
-        <text class="sub" x="147" y="487" data-sub="APP_PEACOCK"></text>
+      <g class="rbtn" data-btn="VOL_DOWN" title="Volume Down">
+        <path class="shape" d="M 87 380 L 123 380 L 123 405 A 18 18 0 0 1 87 405 Z" />
+        <path d="M99.5 403h11" fill="none" stroke="#e2e8f0" stroke-width="1.9" stroke-linecap="round" pointer-events="none"/>
       </g>
 
-      <!-- Subtle bottom mark -->
-      <text x="110" y="528" text-anchor="middle" fill="#475569" font-size="13" font-weight="700" letter-spacing="0.5" pointer-events="none">fire tv</text>
-      <path d="M96 535 Q110 542 124 535" fill="none" stroke="#475569" stroke-width="1.5" stroke-linecap="round" pointer-events="none"/>
+      <g class="rbtn" data-btn="TV_GUIDE" title="TV / Guide">
+        <circle class="shape" cx="157" cy="354" r="18" />
+        <path d="M149.5 350.5h15v9.5h-15v-9.5Zm4.2-4l3.3 4 3.3-4" fill="none" stroke="#e2e8f0" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+
+      <!-- 2x2 Blank Matte App Pills -->
+      <g class="rbtn app" data-btn="APP_PRIME" title="App Button 1 (Top-Left)">
+        <rect class="shape" x="36" y="442" width="66" height="25" rx="12.5" />
+      </g>
+      <g class="rbtn app" data-btn="APP_NETFLIX" title="App Button 2 (Top-Right)">
+        <rect class="shape" x="108" y="442" width="66" height="25" rx="12.5" />
+      </g>
+      <g class="rbtn app" data-btn="APP_DISNEY" title="App Button 3 (Bottom-Left)">
+        <rect class="shape" x="36" y="478" width="66" height="25" rx="12.5" />
+      </g>
+      <g class="rbtn app" data-btn="APP_PEACOCK" title="App Button 4 (Bottom-Right)">
+        <rect class="shape" x="108" y="478" width="66" height="25" rx="12.5" />
+      </g>
     </svg>
     <div class="pane-hint">
       Click any button to remap it.<br/>
