@@ -21,7 +21,10 @@ Plug the flashed ESP32-S3 into any computer and it immediately enumerates using 
 | **Waveshare ESP32-S3-Zero** | <img src="media/waveshare_esp32s3_zero.jpg" width="220" alt="Waveshare ESP32-S3-Zero" /> | Ultra-compact dongle, onboard **WS2812 RGB status LED** on `GPIO21` (no PSRAM required) | [fire_talker_esp32s3_zero.bin](firmware/fire_talker_esp32s3_zero.bin) (770 KB) | `.\hardware\esp32s3_dongle\build_s3_zero.cmd flash` |
 | **LILYGO T-Display-S3 AMOLED** | <img src="media/lilygo_tdisplay_s3_amoled.jpg" width="220" alt="LILYGO T-Display-S3 AMOLED" /> | Live **240×536 AMOLED** connection status, button press & Opus frame counter display (8 MB Octal PSRAM) | [fire_talker_lilygo_tdisplay_s3_amoled.bin](firmware/fire_talker_lilygo_tdisplay_s3_amoled.bin) (786 KB) | `.\hardware\esp32s3_dongle\build.cmd flash` |
 
-### ESP32-S3-Zero LED Status Colors
+### ESP32-S3-Zero LED Status Guide
+
+![ESP32-S3-Zero LED Status Guide](media/led_status_guide.jpg)
+
 - **Breathing Blue** — Searching / waiting for Fire TV remote
 - **Solid Dim Green** — Remote connected & ready
 - **Bright Red** — Voice button held (active mic recording)
