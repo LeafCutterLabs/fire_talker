@@ -153,6 +153,7 @@
   .rbtn { cursor: pointer; }
   .rbtn .shape { fill: #232732; stroke: #3a4152; stroke-width: 1.5; transition: fill 0.12s, stroke 0.12s; }
   .rbtn:hover .shape { fill: #2d3446; stroke: #64748b; }
+  .rbtn.dirty .shape { stroke: #f59e0b; stroke-width: 2; }
   .rbtn.selected .shape { fill: #1d3660; stroke: #60a5fa; stroke-width: 2.2; }
   .rbtn.pressed .shape { fill: #065f46 !important; stroke: #34d399 !important; stroke-width: 2.5 !important; }
   .rbtn .lbl { fill: #dce2ee; font-size: 9px; font-weight: 600; text-anchor: middle; pointer-events: none; }
@@ -167,6 +168,7 @@
   /* White onn. / Google TV remote theme */
   .remote-svg.white-remote .rbtn .shape { fill: #f4f5f7; stroke: #cfd5df; stroke-width: 1.4; }
   .remote-svg.white-remote .rbtn:hover .shape { fill: #e7ebf0; stroke: #94a3b8; }
+  .remote-svg.white-remote .rbtn.dirty .shape { stroke: #d97706; stroke-width: 2.1; }
   .remote-svg.white-remote .rbtn.selected .shape { fill: #dbeafe; stroke: #2563eb; stroke-width: 2.3; }
   .remote-svg.white-remote .rbtn.pressed .shape { fill: #a7f3d0 !important; stroke: #059669 !important; stroke-width: 2.5 !important; }
   .remote-svg.white-remote .rbtn.dark .shape { fill: #262930; stroke: #1a1d23; }
@@ -703,6 +705,8 @@ const ATVV_LABELS = {
 let activeLayout = "FIRE";
 let detectedRemote = "NONE";
 let keymap = structuredClone(DEFAULT_MAP);
+let savedKeymap = structuredClone(DEFAULT_MAP);
+let dirtyButtons = new Set();
 let selectedBtn = "APP_PRIME";
 let port = null, writer = null, reader = null, reading = false;
 let recordingStep = 0;
@@ -841,8 +845,36 @@ function syncVisibility() {
   $("step1Heading").textContent = (t === 3) ? "Step 1 Keystroke" : "Keystroke";
 }
 
+function bindingsEqual(a, b) {
+  if (!a || !b) return false;
+  return a.type === b.type && a.mod1 === b.mod1 && a.key1 === b.key1 &&
+         a.hold === b.hold && a.mod2 === b.mod2 && a.key2 === b.key2;
+}
+
+function updateDirtyUI() {
+  document.querySelectorAll(".rbtn[data-btn]").forEach((g) => {
+    g.classList.toggle("dirty", dirtyButtons.has(g.dataset.btn));
+  });
+  const n = dirtyButtons.size;
+  $("saveBtn").textContent = n > 0 ? `Save to ESP32 Flash (${n})` : "Save to ESP32 Flash";
+}
+
+function commitDraft() {
+  const b = readBindingFromUI();
+  keymap[selectedBtn] = b;
+  if (bindingsEqual(b, savedKeymap[selectedBtn])) {
+    dirtyButtons.delete(selectedBtn);
+  } else {
+    dirtyButtons.add(selectedBtn);
+  }
+  refreshSvgLabels();
+  updateDirtyUI();
+  return b;
+}
+
 function updateSummaryFromUI() {
-  $("btnSummary").textContent = formatBinding(readBindingFromUI());
+  const b = commitDraft();
+  $("btnSummary").textContent = formatBinding(b);
 }
 
 function refreshSvgLabels() {
@@ -949,13 +981,19 @@ function handleSerialLine(line) {
       };
     }
   } else if (body === "MAP_END") {
+    savedKeymap = structuredClone(keymap);
+    dirtyButtons.clear();
     refreshSvgLabels();
+    updateDirtyUI();
     selectButton(selectedBtn);
     toast("Loaded keymap from ESP32-S3");
   } else if (body.startsWith("OK SET ")) {
     toast("Applied " + body.slice(7) + " live");
   } else if (body === "OK SAVE") {
-    toast("Saved to ESP32-S3 flash!");
+    savedKeymap = structuredClone(keymap);
+    dirtyButtons.clear();
+    updateDirtyUI();
+    toast("All button changes saved to ESP32-S3 flash!");
   } else if (body === "OK RESET") {
     toast("Reset to factory defaults");
   } else if (body === "OK CFG 1") {
@@ -1143,20 +1181,26 @@ $("recordBtn2").addEventListener("click", () => recordingStep === 2 ? stopRecord
 $("connectBtn").addEventListener("click", toggleConnect);
 
 $("applyBtn").addEventListener("click", async () => {
-  const b = readBindingFromUI();
-  keymap[selectedBtn] = b;
-  refreshSvgLabels();
+  const b = commitDraft();
   $("btnSummary").textContent = formatBinding(b);
   await sendLine(`SET ${selectedBtn} ${b.type} ${b.mod1} ${b.key1} ${b.hold} ${b.mod2} ${b.key2}`);
 });
 
 $("saveBtn").addEventListener("click", async () => {
-  // Apply currently edited button first, then commit to NVS
-  const b = readBindingFromUI();
-  keymap[selectedBtn] = b;
-  refreshSvgLabels();
-  await sendLine(`SET ${selectedBtn} ${b.type} ${b.mod1} ${b.key1} ${b.hold} ${b.mod2} ${b.key2}`);
-  await sendLine("SAVE");
+  commitDraft();
+  const toSend = dirtyButtons.size > 0 ? Array.from(dirtyButtons) : [selectedBtn];
+  $("saveBtn").disabled = true;
+  try {
+    for (const name of toSend) {
+      const b = keymap[name];
+      if (!b) continue;
+      await sendLine(`SET ${name} ${b.type} ${b.mod1} ${b.key1} ${b.hold} ${b.mod2} ${b.key2}`);
+      await new Promise((r) => setTimeout(r, 35));
+    }
+    await sendLine("SAVE");
+  } finally {
+    $("saveBtn").disabled = !port;
+  }
 });
 
 $("resetBtn").addEventListener("click", async () => {
