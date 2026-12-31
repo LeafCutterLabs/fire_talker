@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -220,10 +221,25 @@ static void send_consumer(uint16_t usage) {
 }
 
 /* --- USB CDC WebSerial Configurator Protocol (@FT: lines) --- */
-#define CDC_LINE_MAX 128
+#define CDC_LINE_MAX        128
+#define CFG_MUTE_TIMEOUT_US 12000000LL /* Auto-unmute after 12s if browser tab closes unexpectedly */
 static QueueHandle_t s_cdc_cmd_queue = NULL;
 static char s_cdc_rx_line[CDC_LINE_MAX];
 static size_t s_cdc_rx_len = 0;
+static volatile bool s_cfg_mute = false;
+static volatile int64_t s_cfg_mute_until_us = 0;
+
+static bool cfg_mute_active(void) {
+    if (!s_cfg_mute) {
+        return false;
+    }
+    if (esp_timer_get_time() > s_cfg_mute_until_us) {
+        s_cfg_mute = false;
+        ESP_LOGI(TAG, "Config mute expired (no heartbeat); resuming HID output");
+        return false;
+    }
+    return true;
+}
 
 static void cdc_send_line(const char *fmt, ...) {
     if (!tud_mounted()) {
@@ -246,7 +262,12 @@ static void cdc_send_line(const char *fmt, ...) {
     tinyusb_cdcacm_write_flush(TINYUSB_CDC_ACM_0, pdMS_TO_TICKS(20));
 }
 
+void usb_cdc_notify_remote_type(void) {
+    cdc_send_line("@FT:REMOTE %s", ble_fire_remote_type_name());
+}
+
 static void cdc_send_full_map(void) {
+    cdc_send_line("@FT:REMOTE %s", ble_fire_remote_type_name());
     cdc_send_line("@FT:MAP_BEGIN");
     for (int i = 0; i < FT_BTN_COUNT; i++) {
         const ft_binding_t *b = keymap_get((ft_button_id_t)i);
@@ -266,6 +287,31 @@ static void cdc_send_full_map(void) {
 static void cdc_handle_cmd(const char *line) {
     if (strcmp(line, "PING") == 0) {
         cdc_send_line("@FT:PONG");
+        return;
+    }
+    if (strcmp(line, "INFO") == 0) {
+        usb_cdc_notify_remote_type();
+        return;
+    }
+    if (strcmp(line, "CFG 1") == 0) {
+        s_cfg_mute = true;
+        s_cfg_mute_until_us = esp_timer_get_time() + CFG_MUTE_TIMEOUT_US;
+        usb_hid_release_all();
+        cdc_send_line("@FT:OK CFG 1");
+        amoled_ui_log("CFG MUTE ON");
+        return;
+    }
+    if (strcmp(line, "CFG 0") == 0) {
+        s_cfg_mute = false;
+        s_cfg_mute_until_us = 0;
+        cdc_send_line("@FT:OK CFG 0");
+        amoled_ui_log("CFG MUTE OFF");
+        return;
+    }
+    if (strcmp(line, "KEEP") == 0) {
+        if (s_cfg_mute) {
+            s_cfg_mute_until_us = esp_timer_get_time() + CFG_MUTE_TIMEOUT_US;
+        }
         return;
     }
     if (strcmp(line, "GET") == 0) {
@@ -348,10 +394,23 @@ void usb_hid_release_all(void) {
     send_consumer(0);
 }
 
+static void cdc_line_state_cb(int itf, cdcacm_event_t *event) {
+    (void)itf;
+    if (!event->line_state_changed_data.dtr && s_cfg_mute) {
+        s_cfg_mute = false;
+        s_cfg_mute_until_us = 0;
+        ESP_LOGI(TAG, "CDC DTR dropped; auto-unmuting buttons");
+    }
+}
+
 static void execute_binding_press(ft_button_id_t btn) {
     const char *name = keymap_button_name(btn);
     amoled_ui_set_button(name);
     cdc_send_line("@FT:PRESS %s", name);
+
+    if (cfg_mute_active()) {
+        return;
+    }
 
     const ft_binding_t *b = keymap_get(btn);
     if (!b || b->type == FT_ACT_NONE) {
@@ -384,9 +443,14 @@ static void execute_binding_press(ft_button_id_t btn) {
 }
 
 void usb_hid_voice_state(bool active) {
-    const ft_binding_t *b = keymap_get(FT_BTN_VOICE);
     if (active) {
         cdc_send_line("@FT:PRESS VOICE");
+    }
+    if (cfg_mute_active()) {
+        return;
+    }
+    const ft_binding_t *b = keymap_get(FT_BTN_VOICE);
+    if (active) {
         if (b && b->type == FT_ACT_KBD) {
             send_kbd(b->mod1, (uint8_t)b->key1);
         } else if (b && b->type == FT_ACT_CONSUMER) {
@@ -408,6 +472,10 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
 
     if (report_id == 0x01) {
         uint8_t k = data[0];
+        /* Standard 8-byte boot keyboard reports carry modifiers in byte 0 and keycode in byte 2 */
+        if (len >= 3 && k == 0x00 && data[2] != 0x00) {
+            k = data[2];
+        }
         if (k == 0x00) {
             send_kbd(0, 0);
             send_consumer(0);
@@ -424,7 +492,12 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
             case 0xF1: /* Back on B0CJZFM5NB */
             case 0x29: btn = FT_BTN_BACK; break;
             case 0x65: btn = FT_BTN_MENU; break;
-            default: break;
+            case 0x80: btn = FT_BTN_VOL_UP; break;   /* Vol + on onn. Google TV remote */
+            case 0x81: btn = FT_BTN_VOL_DOWN; break; /* Vol - on onn. Google TV remote */
+            default:
+                ESP_LOGI(TAG, "Unmapped KBD rid=0x01 key=0x%02X len=%u", k, (unsigned)len);
+                amoled_ui_log("KBD 0X%02X L=%u", k, (unsigned)len);
+                break;
         }
         if (btn != FT_BTN_NONE) {
             execute_binding_press(btn);
@@ -442,16 +515,34 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
         ft_button_id_t btn = FT_BTN_NONE;
         switch (usage) {
             case 0x0040: btn = FT_BTN_MENU; break;
+            case 0x009F: btn = FT_BTN_MENU; break;         /* Settings gear on onn. Google TV remote */
+            case 0x0041: btn = FT_BTN_SELECT; break;       /* Menu Pick (Google TV OK) */
+            case 0x0042: btn = FT_BTN_UP; break;           /* Menu Up */
+            case 0x0043: btn = FT_BTN_DOWN; break;         /* Menu Down */
+            case 0x0044: btn = FT_BTN_LEFT; break;         /* Menu Left */
+            case 0x0045: btn = FT_BTN_RIGHT; break;        /* Menu Right */
             case 0x00CD: btn = FT_BTN_PLAY_PAUSE; break;
+            case 0x019C: btn = FT_BTN_PROFILE; break;      /* Profile on onn. Google TV remote */
             case 0x00E2: btn = FT_BTN_MUTE; break;
             case 0x00E9: btn = FT_BTN_VOL_UP; break;
             case 0x00EA: btn = FT_BTN_VOL_DOWN; break;
             case 0x00B4: btn = FT_BTN_REWIND; break;
+            case 0x009D: btn = FT_BTN_REWIND; break;       /* Ch - on onn. Google TV remote */
             case 0x00B3: btn = FT_BTN_FAST_FORWARD; break;
+            case 0x009C: btn = FT_BTN_FAST_FORWARD; break; /* Ch + on onn. Google TV remote */
             case 0x008D: btn = FT_BTN_TV_GUIDE; break;
             case 0x0223: btn = FT_BTN_HOME; break;
             case 0x0224: btn = FT_BTN_BACK; break;
-            default: break;
+            case 0x0077: btn = FT_BTN_APP_PRIME; break;    /* YouTube on onn. Google TV remote */
+            case 0x0078: btn = FT_BTN_APP_NETFLIX; break;  /* Netflix on onn. Google TV remote */
+            case 0x007A: btn = FT_BTN_APP_DISNEY; break;   /* Disney+ on onn. Google TV remote */
+            case 0x0079: btn = FT_BTN_APP_PEACOCK; break;  /* Paramount+ on onn. Google TV remote */
+            case 0x0030: btn = FT_BTN_POWER; break;        /* Power on onn. Google TV remote */
+            case 0x01BB: btn = FT_BTN_INPUT; break;        /* Input on onn. Google TV remote */
+            default:
+                ESP_LOGI(TAG, "Unmapped CONSUMER rid=0x02 usage=0x%04X len=%u", usage, (unsigned)len);
+                amoled_ui_log("CON 0X%04X", usage);
+                break;
         }
         if (btn != FT_BTN_NONE) {
             execute_binding_press(btn);
@@ -466,12 +557,20 @@ void usb_hid_handle_fire_report(uint8_t report_id, const uint8_t *data, size_t l
             case 0xA2: btn = FT_BTN_APP_NETFLIX; break;
             case 0xA3: btn = FT_BTN_APP_DISNEY; break;
             case 0xA4: btn = FT_BTN_APP_PEACOCK; break;
-            default: break;
+            default:
+                ESP_LOGI(TAG, "Unmapped VENDOR rid=0xEF val=0x%02X len=%u", data[0], (unsigned)len);
+                amoled_ui_log("EF 0X%02X", data[0]);
+                break;
         }
         if (btn != FT_BTN_NONE) {
             execute_binding_press(btn);
         }
+        return;
     }
+
+    ESP_LOGI(TAG, "Unmapped HID rid=0x%02X len=%u d0=0x%02X d1=0x%02X",
+             report_id, (unsigned)len, data[0], len > 1 ? data[1] : 0);
+    amoled_ui_log("HID R%02X %02X%02X", report_id, data[0], len > 1 ? data[1] : 0);
 }
 
 void usb_device_init(void) {
@@ -491,7 +590,7 @@ void usb_device_init(void) {
         .rx_unread_buf_sz = 128,
         .callback_rx = &cdc_rx_cb,
         .callback_rx_wanted_char = NULL,
-        .callback_line_state_changed = NULL,
+        .callback_line_state_changed = &cdc_line_state_cb,
         .callback_line_coding_changed = NULL,
     };
     if (tusb_cdc_acm_init(&acm_cfg) == ESP_OK) {

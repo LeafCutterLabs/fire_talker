@@ -101,6 +101,53 @@
   }
   .remote-pane { display: flex; flex-direction: column; align-items: center; gap: 12px; }
   .pane-hint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.45; }
+  .layout-switch {
+    display: inline-flex;
+    background: #0d1117;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 2px;
+  }
+  .layout-switch button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 12px;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: 0.14s;
+  }
+  .layout-switch button:hover { color: var(--text); }
+  .layout-switch button.active {
+    background: #252d3d;
+    color: #fff;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  .mute-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 11px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+  }
+  .mute-pill input { accent-color: var(--amber); margin: 0; }
+  .mute-pill.on {
+    border-color: rgba(245,158,11,0.55);
+    background: rgba(245,158,11,0.14);
+    color: #fcd34d;
+  }
+  .mute-pill.disabled { opacity: 0.45; cursor: not-allowed; }
+  .remote-svg.hidden { display: none; }
 
   svg.remote-svg { width: 225px; height: auto; user-select: none; filter: drop-shadow(0 16px 28px rgba(0,0,0,0.55)); }
   .rbtn { cursor: pointer; }
@@ -116,6 +163,21 @@
   .rbtn.app .shape { fill: #20242d; stroke: #363d4d; }
   .rbtn.app:hover .shape { fill: #2b3140; stroke: #64748b; }
   .rbtn.power .shape { fill: #232732; stroke: #3a4152; }
+
+  /* White onn. / Google TV remote theme */
+  .remote-svg.white-remote .rbtn .shape { fill: #f4f5f7; stroke: #cfd5df; stroke-width: 1.4; }
+  .remote-svg.white-remote .rbtn:hover .shape { fill: #e7ebf0; stroke: #94a3b8; }
+  .remote-svg.white-remote .rbtn.selected .shape { fill: #dbeafe; stroke: #2563eb; stroke-width: 2.3; }
+  .remote-svg.white-remote .rbtn.pressed .shape { fill: #a7f3d0 !important; stroke: #059669 !important; stroke-width: 2.5 !important; }
+  .remote-svg.white-remote .rbtn.dark .shape { fill: #262930; stroke: #1a1d23; }
+  .remote-svg.white-remote .rbtn.dark:hover .shape { fill: #343944; stroke: #475569; }
+  .remote-svg.white-remote .rbtn.dark.selected .shape { fill: #1d3660; stroke: #3b82f6; stroke-width: 2.3; }
+  .remote-svg.white-remote .rbtn.dpad-w .shape { fill: #23262d; stroke: #333842; stroke-width: 1; }
+  .remote-svg.white-remote .rbtn.dpad-w:hover .shape { fill: #323741; stroke: #4b5563; }
+  .remote-svg.white-remote .rbtn.dpad-w.selected .shape { fill: #1d3660; stroke: #60a5fa; stroke-width: 2; }
+  .remote-svg.white-remote .rbtn.app .shape { fill: #f8f9fb; stroke: #d1d6df; }
+  .remote-svg.white-remote .rbtn.app:hover .shape { fill: #eceff4; stroke: #94a3b8; }
+  .remote-svg.white-remote .rbtn.app.selected .shape { fill: #dbeafe; stroke: #2563eb; stroke-width: 2.3; }
   .brand-word { font-weight: 800; font-size: 18px; letter-spacing: -0.02em; }
   .brand-word .fire { color: var(--fire); }
   .brand-word .talker { color: #ffffff; }
@@ -228,6 +290,10 @@
     <span class="status-pill" id="connStatus">Not connected</span>
   </div>
   <div class="header-actions">
+    <label class="mute-pill disabled" id="mutePill" title="Temporarily suppress remote shortcuts while configuring">
+      <input type="checkbox" id="muteToggle" checked disabled />
+      Mute Buttons
+    </label>
     <button class="btn primary" id="connectBtn">Connect ESP32-S3</button>
     <button class="btn success" id="saveBtn" disabled>Save to ESP32 Flash</button>
     <button class="btn danger" id="resetBtn" disabled>Reset Defaults</button>
@@ -240,7 +306,12 @@
 
 <main>
   <section class="panel remote-pane">
-    <svg class="remote-svg" viewBox="0 0 210 545" id="remoteSvg">
+    <div class="layout-switch" role="tablist" aria-label="Remote layout">
+      <button type="button" id="layoutFireBtn" class="active" data-layout="FIRE">Fire TV</button>
+      <button type="button" id="layoutAtvvBtn" data-layout="ATVV">Google / onn.</button>
+    </div>
+
+    <svg class="remote-svg" viewBox="0 0 210 545" id="remoteSvgFire">
       <!-- Matte-dark Fire TV remote silhouette (no bottom branding) -->
       <rect x="18" y="10" width="174" height="525" rx="34" fill="#1b1e26" stroke="#333a4b" stroke-width="1.8" />
       <!-- Mic pinhole -->
@@ -339,6 +410,111 @@
       </g>
       <g class="rbtn app" data-btn="APP_PEACOCK" title="App Button 4 (Bottom-Right)">
         <rect class="shape" x="108" y="478" width="66" height="25" rx="12.5" />
+      </g>
+    </svg>
+
+    <!-- Matte-white Google TV / onn. remote silhouette (no bottom branding, blank app pills) -->
+    <svg class="remote-svg white-remote hidden" viewBox="0 0 210 545" id="remoteSvgAtvv">
+      <rect x="20" y="12" width="170" height="520" rx="34" fill="#eef0f3" stroke="#cfd5df" stroke-width="2" />
+      <!-- Mic pinhole -->
+      <circle cx="105" cy="48" r="2.6" fill="#475569" />
+
+      <!-- Row 1: POWER (top-left) / INPUT (top-right) -->
+      <g class="rbtn" data-btn="POWER" title="Power">
+        <circle class="shape" cx="55" cy="44" r="15" />
+        <path d="M55 37.5v5.5M51.2 39.8a5.6 5.6 0 1 0 7.6 0" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn" data-btn="INPUT" title="Input">
+        <circle class="shape" cx="155" cy="44" r="15" />
+        <path d="M150.5 39h9.5v10h-9.5M148 44h7.5m-2.3-2.5 2.6 2.5-2.6 2.5" fill="none" stroke="#1f2937" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+
+      <!-- Row 2: PROFILE (left) / VOICE (center dark) / SETTINGS (right) -->
+      <g class="rbtn" data-btn="PROFILE" title="Profile">
+        <circle class="shape" cx="55" cy="84" r="15" />
+        <circle cx="55" cy="80.5" r="3.1" fill="#1f2937" pointer-events="none"/>
+        <path d="M49.2 89.2c0-3.1 2.6-4.8 5.8-4.8s5.8 1.7 5.8 4.8" fill="none" stroke="#1f2937" stroke-width="1.8" stroke-linecap="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn dark" data-btn="VOICE" title="Voice (Mic)">
+        <rect class="shape" x="89" y="61" width="32" height="39" rx="16" />
+        <rect x="101.6" y="70.5" width="6.8" height="11" rx="3.4" fill="#ffffff" pointer-events="none"/>
+        <path d="M98.5 79a6.5 6.5 0 0 0 13 0M105 85.5v3.1M101.6 88.6h6.8" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn" data-btn="MENU" title="Settings">
+        <circle class="shape" cx="155" cy="84" r="15" />
+        <circle cx="155" cy="84" r="3.3" fill="none" stroke="#1f2937" stroke-width="1.8" pointer-events="none"/>
+        <path d="M155 77.5v2M155 88.5v2M148.5 84h2M159.5 84h2M150.4 79.4l1.4 1.4M158.2 87.2l1.4 1.4M159.6 79.4l-1.4 1.4M151.8 87.2l-1.4 1.4" fill="none" stroke="#1f2937" stroke-width="1.7" stroke-linecap="round" pointer-events="none"/>
+      </g>
+
+      <!-- Black D-PAD Ring + White Select Center -->
+      <circle cx="105" cy="170" r="57" fill="#181b20" stroke="#111318" stroke-width="1.6" />
+      <g class="rbtn dpad-w" data-btn="UP" title="Up">
+        <path class="shape" d="M 65 130 A 56.5 56.5 0 0 1 145 130 L 125 150 A 28 28 0 0 0 85 150 Z" />
+      </g>
+      <g class="rbtn dpad-w" data-btn="DOWN" title="Down">
+        <path class="shape" d="M 145 210 A 56.5 56.5 0 0 1 65 210 L 85 190 A 28 28 0 0 0 125 190 Z" />
+      </g>
+      <g class="rbtn dpad-w" data-btn="LEFT" title="Left">
+        <path class="shape" d="M 65 210 A 56.5 56.5 0 0 1 65 130 L 85 150 A 28 28 0 0 0 85 190 Z" />
+      </g>
+      <g class="rbtn dpad-w" data-btn="RIGHT" title="Right">
+        <path class="shape" d="M 145 130 A 56.5 56.5 0 0 1 145 210 L 125 190 A 28 28 0 0 0 125 150 Z" />
+      </g>
+      <g class="rbtn" data-btn="SELECT" title="Center (Select)">
+        <circle class="shape" cx="105" cy="170" r="27" />
+      </g>
+
+      <!-- Row 3: BACK / HOME (dark) / TV_GUIDE -->
+      <g class="rbtn" data-btn="BACK" title="Back">
+        <circle class="shape" cx="55" cy="256" r="17" />
+        <path d="M62 256H48.5M53.5 251l-5 5 5 5" fill="none" stroke="#1f2937" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn dark" data-btn="HOME" title="Home">
+        <circle class="shape" cx="105" cy="264" r="18" />
+        <path d="M97 263.5l8-6.4 8 6.4M99.5 262.8v6.8h11v-6.8" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+        <rect x="103.4" y="265.2" width="3.2" height="4.4" fill="#ffffff" pointer-events="none"/>
+      </g>
+      <g class="rbtn" data-btn="TV_GUIDE" title="TV / Guide">
+        <circle class="shape" cx="155" cy="256" r="17" />
+        <path d="M148 252.5h14v9h-14v-9Zm4-3.7 3 3.7 3-3.7" fill="none" stroke="#1f2937" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+
+      <!-- Row 4: VOL ROCKER (left) / MUTE (center) / CH ROCKER (right) -->
+      <g class="rbtn" data-btn="VOL_UP" title="Volume Up">
+        <path class="shape" d="M 38 318 A 17 17 0 0 1 72 318 L 72 344 L 38 344 Z" />
+        <path d="M55 313.5v10M50 318.5h10" fill="none" stroke="#1f2937" stroke-width="1.9" stroke-linecap="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn" data-btn="VOL_DOWN" title="Volume Down">
+        <path class="shape" d="M 38 345 L 72 345 L 72 371 A 17 17 0 0 1 38 371 Z" />
+        <path d="M50 368.5h10" fill="none" stroke="#1f2937" stroke-width="1.9" stroke-linecap="round" pointer-events="none"/>
+      </g>
+
+      <g class="rbtn" data-btn="MUTE" title="Mute">
+        <circle class="shape" cx="105" cy="344" r="16" />
+        <path d="M97.2 341.4h2.9l4-3.4v12l-4-3.4h-2.9v-5.2Zm10.2 0.8 4 3.8m0-3.8-4 3.8" fill="none" stroke="#1f2937" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+
+      <g class="rbtn" data-btn="FAST_FORWARD" title="Channel Up (Ch +)">
+        <path class="shape" d="M 138 318 A 17 17 0 0 1 172 318 L 172 344 L 138 344 Z" />
+        <path d="M150 321l5-5 5 5" fill="none" stroke="#1f2937" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+      <g class="rbtn" data-btn="REWIND" title="Channel Down (Ch -)">
+        <path class="shape" d="M 138 345 L 172 345 L 172 371 A 17 17 0 0 1 138 371 Z" />
+        <path d="M150 366l5 5 5-5" fill="none" stroke="#1f2937" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" pointer-events="none"/>
+      </g>
+
+      <!-- 2x2 Blank Matte-White App Pills -->
+      <g class="rbtn app" data-btn="APP_PRIME" title="App Button 1 (Top-Left)">
+        <rect class="shape" x="37" y="422" width="63" height="26" rx="13" />
+      </g>
+      <g class="rbtn app" data-btn="APP_NETFLIX" title="App Button 2 (Top-Right)">
+        <rect class="shape" x="110" y="422" width="63" height="26" rx="13" />
+      </g>
+      <g class="rbtn app" data-btn="APP_DISNEY" title="App Button 3 (Bottom-Left)">
+        <rect class="shape" x="37" y="460" width="63" height="26" rx="13" />
+      </g>
+      <g class="rbtn app" data-btn="APP_PEACOCK" title="App Button 4 (Bottom-Right)">
+        <rect class="shape" x="110" y="460" width="63" height="26" rx="13" />
       </g>
     </svg>
     <div class="pane-hint">
@@ -505,12 +681,32 @@ const DEFAULT_MAP = {
   APP_NETFLIX:  { type:1, mod1:0x01, key1:0x04, hold:0, mod2:0, key2:0 },
   APP_DISNEY:   { type:1, mod1:0x01, key1:0x19, hold:0, mod2:0, key2:0 },
   APP_PEACOCK:  { type:1, mod1:0, key1:0x29, hold:0, mod2:0, key2:0 },
+  POWER:        { type:0, mod1:0, key1:0, hold:0, mod2:0, key2:0 },
+  INPUT:        { type:0, mod1:0, key1:0, hold:0, mod2:0, key2:0 },
+  PROFILE:      { type:0, mod1:0, key1:0, hold:0, mod2:0, key2:0 },
 };
 
+const ATVV_ONLY_BTNS = new Set(["POWER", "INPUT", "PROFILE"]);
+const ATVV_LABELS = {
+  MENU: "Settings (Gear)",
+  REWIND: "Channel Down (Ch −)",
+  FAST_FORWARD: "Channel Up (Ch +)",
+  APP_PRIME: "App 1 (YouTube)",
+  APP_NETFLIX: "App 2 (Netflix)",
+  APP_DISNEY: "App 3 (Disney+)",
+  APP_PEACOCK: "App 4 (Paramount+)",
+  POWER: "Power",
+  INPUT: "Input",
+  PROFILE: "Profile",
+};
+
+let activeLayout = "FIRE";
+let detectedRemote = "NONE";
 let keymap = structuredClone(DEFAULT_MAP);
 let selectedBtn = "APP_PRIME";
 let port = null, writer = null, reader = null, reading = false;
 let recordingStep = 0;
+let keepTimer = null;
 
 const $ = (id) => document.getElementById(id);
 
@@ -657,13 +853,44 @@ function refreshSvgLabels() {
   });
 }
 
+function buttonDisplayName(name) {
+  if (activeLayout === "ATVV" && ATVV_LABELS[name]) return ATVV_LABELS[name];
+  return name.replaceAll("_", " ");
+}
+
+function setLayout(layout, fromDevice = false) {
+  activeLayout = (layout === "ATVV") ? "ATVV" : "FIRE";
+  $("remoteSvgFire").classList.toggle("hidden", activeLayout !== "FIRE");
+  $("remoteSvgAtvv").classList.toggle("hidden", activeLayout !== "ATVV");
+  $("layoutFireBtn").classList.toggle("active", activeLayout === "FIRE");
+  $("layoutAtvvBtn").classList.toggle("active", activeLayout === "ATVV");
+  if (activeLayout === "FIRE" && ATVV_ONLY_BTNS.has(selectedBtn)) {
+    selectedBtn = "VOICE";
+  }
+  selectButton(selectedBtn);
+  if (fromDevice) {
+    toast(activeLayout === "ATVV" ? "Detected Google / onn. remote" : "Detected Fire TV remote");
+  }
+}
+
+function updateConnBadge() {
+  if (!port) {
+    $("connStatus").textContent = "Not connected";
+    return;
+  }
+  const suffix = detectedRemote === "ATVV" ? " · onn. / Google TV"
+    : detectedRemote === "FIRE" ? " · Fire TV"
+    : " · Waiting for remote";
+  $("connStatus").textContent = "Connected" + suffix;
+}
+
 function selectButton(name) {
   selectedBtn = name;
   document.querySelectorAll(".rbtn").forEach((g) => {
     g.classList.toggle("selected", g.dataset.btn === name);
   });
   const b = keymap[name] || { type: 0, mod1: 0, key1: 0, hold: 0, mod2: 0, key2: 0 };
-  $("btnTitle").textContent = name.replaceAll("_", " ");
+  $("btnTitle").textContent = buttonDisplayName(name);
   $("actionType").value = String(b.type);
   if (b.type === 2) {
     $("consumerSelect").value = String(b.key1);
@@ -679,10 +906,10 @@ function selectButton(name) {
 }
 
 function flashButton(name) {
-  const g = document.querySelector(`.rbtn[data-btn="${name}"]`);
-  if (!g) return;
-  g.classList.add("pressed");
-  setTimeout(() => g.classList.remove("pressed"), 260);
+  document.querySelectorAll(`.rbtn[data-btn="${name}"]`).forEach((g) => {
+    g.classList.add("pressed");
+    setTimeout(() => g.classList.remove("pressed"), 260);
+  });
 }
 
 async function sendLine(line) {
@@ -702,7 +929,14 @@ function handleSerialLine(line) {
     return;
   }
   log("< " + body);
-  if (body.startsWith("BTN ")) {
+  if (body.startsWith("REMOTE ")) {
+    const mode = body.slice(7).trim();
+    detectedRemote = mode;
+    updateConnBadge();
+    if (mode === "ATVV" || mode === "FIRE") {
+      setLayout(mode, true);
+    }
+  } else if (body.startsWith("BTN ")) {
     const parts = body.split(/\s+/);
     if (parts.length >= 8) {
       keymap[parts[1]] = {
@@ -724,6 +958,10 @@ function handleSerialLine(line) {
     toast("Saved to ESP32-S3 flash!");
   } else if (body === "OK RESET") {
     toast("Reset to factory defaults");
+  } else if (body === "OK CFG 1") {
+    toast("Remote buttons muted for configuring");
+  } else if (body === "OK CFG 0") {
+    toast("Remote buttons active again");
   }
 }
 
@@ -749,10 +987,38 @@ async function readLoop() {
   }
 }
 
+function stopKeepalive() {
+  if (keepTimer) {
+    clearInterval(keepTimer);
+    keepTimer = null;
+  }
+}
+
+function startKeepalive() {
+  stopKeepalive();
+  keepTimer = setInterval(() => {
+    if (writer && $("muteToggle").checked) {
+      writer.write(new TextEncoder().encode("KEEP\n")).catch(() => {});
+    }
+  }, 4000);
+}
+
+function syncMutePill() {
+  const connected = !!port;
+  $("muteToggle").disabled = !connected;
+  $("mutePill").classList.toggle("disabled", !connected);
+  $("mutePill").classList.toggle("on", connected && $("muteToggle").checked);
+}
+
 function setConnectedUI(ok) {
   $("connDot").classList.toggle("ok", ok);
   $("connStatus").classList.toggle("ok", ok);
-  $("connStatus").textContent = ok ? "Connected (USB CDC)" : "Not connected";
+  if (!ok) {
+    detectedRemote = "NONE";
+    stopKeepalive();
+  }
+  updateConnBadge();
+  syncMutePill();
   $("connectBtn").textContent = ok ? "Disconnect" : "Connect ESP32-S3";
   $("applyBtn").disabled = !ok;
   $("saveBtn").disabled = !ok;
@@ -761,6 +1027,8 @@ function setConnectedUI(ok) {
 
 async function toggleConnect() {
   if (port) {
+    stopKeepalive();
+    try { await sendLine("CFG 0"); } catch {}
     reading = false;
     try { if (reader) await reader.cancel(); } catch {}
     try { if (writer) writer.releaseLock(); } catch {}
@@ -779,6 +1047,10 @@ async function toggleConnect() {
     readLoop();
     await new Promise((r) => setTimeout(r, 150));
     await sendLine("GET");
+    if ($("muteToggle").checked) {
+      await sendLine("CFG 1");
+      startKeepalive();
+    }
   } catch (e) {
     if (e.name !== "NotFoundError") {
       log("Connect error: " + e.message);
@@ -839,7 +1111,26 @@ populateSelects();
 refreshSvgLabels();
 selectButton(selectedBtn);
 
-document.querySelectorAll(".rbtn").forEach((g) => {
+$("layoutFireBtn").addEventListener("click", () => setLayout("FIRE"));
+$("layoutAtvvBtn").addEventListener("click", () => setLayout("ATVV"));
+$("muteToggle").addEventListener("change", async () => {
+  syncMutePill();
+  if (!writer) return;
+  if ($("muteToggle").checked) {
+    await sendLine("CFG 1");
+    startKeepalive();
+  } else {
+    stopKeepalive();
+    await sendLine("CFG 0");
+  }
+});
+window.addEventListener("beforeunload", () => {
+  if (writer) {
+    try { writer.write(new TextEncoder().encode("CFG 0\n")); } catch {}
+  }
+});
+
+document.querySelectorAll(".rbtn[data-btn]").forEach((g) => {
   g.addEventListener("click", () => selectButton(g.dataset.btn));
 });
 $("actionType").addEventListener("change", () => { syncVisibility(); updateSummaryFromUI(); });

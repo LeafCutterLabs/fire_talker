@@ -5,7 +5,7 @@
 **No drivers. No PC software. No additional setup.** Just flash the ESP32-S3, pair your official Amazon Fire TV Voice Remote once, plug it into any Windows, macOS, or Linux computer, and it works immediately—giving you **both the remote's own built-in microphone** (as a standard USB Mic) **and customizable keyboard/media shortcuts** (as a standard USB Keyboard).
 
 > [!NOTE]
-> **Tested Remote Compatibility:** FireTalker has **only been tested with the official [Amazon Alexa Voice Remote (`B0CJZFM5NB`)](https://www.amazon.com/dp/B0CJZFM5NB)**. Other Fire TV remote revisions or third-party clones may use different BLE HID / Opus audio report formats and are untested.
+> **Tested Remote Compatibility:** FireTalker has been tested with both the official **[Amazon Alexa Voice Remote (`B0CJZFM5NB`)](https://www.amazon.com/dp/B0CJZFM5NB)** (16 kHz Opus over HID) and the **Walmart onn. Google TV Voice Remote** (16 kHz IMA/DVI ADPCM over Google ATVV `AB5E0001`). Other Google TV / Android TV ATVV BLE remotes (e.g., Xiaomi XMRM-006, Chromecast) may also work; non-tested revisions and third-party clones are not guaranteed.
 
 Plug the flashed ESP32-S3 into any computer and it immediately enumerates using built-in OS drivers as:
 - **Built-in USB Microphone (`FireTalker Remote Mic`)** — captures audio directly from the **remote's onboard microphone** (not your PC's mic), decodes 16 kHz Opus over BLE directly on the ESP32-S3, and streams standard UAC 1.0 PCM audio over USB.
@@ -63,10 +63,12 @@ Hold **BOOT** while plugging your ESP32-S3 into USB (or hold **BOOT**, tap **RST
 
 *(You can also flash the same merged `.bin` at `0x0` using any browser-based ESP32 flasher such as [ESP Tool JS](https://espressif.github.io/esptool-js/).)*
 
-### 2. Pair Your Fire TV Remote (Once)
+### 2. Pair Your Remote (Once)
 1. Unplug and replug the flashed ESP32-S3 (or tap **RST**).
-2. Hold the **Home** button on your Fire TV Voice Remote for ~10 seconds until it enters pairing mode.
-3. The ESP32-S3 automatically pairs and saves the bond in NVS flash. From then on, tapping **any** button wakes and reconnects automatically.
+2. Enter pairing mode on your remote:
+   - **Amazon Fire TV Voice Remote:** Hold **Home** for ~10 seconds.
+   - **onn. Google TV Voice Remote:** Hold **Home + Back** for 3–5 seconds until its LED flashes.
+3. The ESP32-S3 automatically detects the remote protocol (Fire TV Opus or Google ATVV ADPCM), pairs, and saves the bond in NVS flash. From then on, tapping **any** button wakes and reconnects automatically.
    - *(To pair a different remote later, hold the ESP32's **BOOT** button for 2 seconds to clear bonds.)*
 
 ### 3. Use It Anywhere (Zero Drivers, Zero PC Install)

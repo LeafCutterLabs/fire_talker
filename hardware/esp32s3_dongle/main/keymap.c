@@ -10,13 +10,20 @@ static const char *TAG = "keymap";
 #define KEYMAP_NVS_NS    "ft_keymap"
 #define KEYMAP_NVS_KEY   "v1"
 #define KEYMAP_MAGIC     0x46544B4Du /* 'FTKM' */
-#define KEYMAP_VERSION   1
+#define KEYMAP_VERSION   2
+#define KEYMAP_V1_COUNT  20
 
 typedef struct {
     uint32_t magic;
     uint32_t version;
     ft_binding_t entries[FT_BTN_COUNT];
 } ft_keymap_blob_t;
+
+typedef struct {
+    uint32_t magic;
+    uint32_t version;
+    ft_binding_t entries[KEYMAP_V1_COUNT];
+} ft_keymap_blob_v1_t;
 
 static const char *const s_btn_names[FT_BTN_COUNT] = {
     [FT_BTN_VOICE]        = "VOICE",
@@ -39,6 +46,9 @@ static const char *const s_btn_names[FT_BTN_COUNT] = {
     [FT_BTN_APP_NETFLIX]  = "APP_NETFLIX",
     [FT_BTN_APP_DISNEY]   = "APP_DISNEY",
     [FT_BTN_APP_PEACOCK]  = "APP_PEACOCK",
+    [FT_BTN_POWER]        = "POWER",
+    [FT_BTN_INPUT]        = "INPUT",
+    [FT_BTN_PROFILE]      = "PROFILE",
 };
 
 static ft_binding_t s_map[FT_BTN_COUNT];
@@ -75,6 +85,11 @@ static void load_defaults(void) {
     s_map[FT_BTN_APP_NETFLIX]  = (ft_binding_t){FT_ACT_KBD, KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_A, 0, 0, 0};
     s_map[FT_BTN_APP_DISNEY]   = (ft_binding_t){FT_ACT_KBD, KEYBOARD_MODIFIER_LEFTCTRL, HID_KEY_V, 0, 0, 0};
     s_map[FT_BTN_APP_PEACOCK]  = (ft_binding_t){FT_ACT_KBD, 0, HID_KEY_ESCAPE, 0, 0, 0};
+
+    /* Dedicated onn. Google TV buttons (disabled until remapped) */
+    s_map[FT_BTN_POWER]        = (ft_binding_t){FT_ACT_NONE, 0, 0, 0, 0, 0};
+    s_map[FT_BTN_INPUT]        = (ft_binding_t){FT_ACT_NONE, 0, 0, 0, 0, 0};
+    s_map[FT_BTN_PROFILE]      = (ft_binding_t){FT_ACT_NONE, 0, 0, 0, 0, 0};
 }
 
 void keymap_init(void) {
@@ -95,6 +110,10 @@ void keymap_init(void) {
         blob.magic == KEYMAP_MAGIC && blob.version == KEYMAP_VERSION) {
         memcpy(s_map, blob.entries, sizeof(s_map));
         ESP_LOGI(TAG, "Loaded saved keymap from NVS (%d buttons)", FT_BTN_COUNT);
+    } else if (err == ESP_OK && sz == sizeof(ft_keymap_blob_v1_t) &&
+               blob.magic == KEYMAP_MAGIC && blob.version == 1) {
+        memcpy(s_map, blob.entries, sizeof(ft_binding_t) * KEYMAP_V1_COUNT);
+        ESP_LOGI(TAG, "Migrated v1 keymap (%d -> %d buttons)", KEYMAP_V1_COUNT, FT_BTN_COUNT);
     } else {
         ESP_LOGI(TAG, "NVS keymap missing/outdated; using factory defaults");
     }

@@ -35,6 +35,32 @@ static uint32_t s_rx_frames = 0;
 static uint32_t s_ok_frames = 0;
 static uint32_t s_err_frames = 0;
 
+/* IMA/DVI ADPCM state for Google ATVV remotes (onn. Google TV, Xiaomi, Chromecast, etc.) */
+static const int8_t s_ima_index_table[16] = {
+    -1, -1, -1, -1, 2, 4, 6, 8,
+    -1, -1, -1, -1, 2, 4, 6, 8
+};
+
+static const int16_t s_ima_step_table[89] = {
+    7, 8, 9, 10, 11, 12, 13, 14, 16, 17,
+    19, 21, 23, 25, 28, 31, 34, 37, 41, 45,
+    50, 55, 60, 66, 73, 80, 88, 97, 107, 118,
+    130, 143, 157, 173, 190, 209, 230, 253, 279, 307,
+    337, 371, 408, 449, 494, 544, 598, 658, 724, 796,
+    876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066,
+    2272, 2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358,
+    5894, 6484, 7132, 7845, 8630, 9493, 10442, 11487, 12635, 13899,
+    15289, 16818, 18500, 20350, 22385, 24623, 27086, 29794, 32767
+};
+
+static portMUX_TYPE s_adpcm_mux = portMUX_INITIALIZER_UNLOCKED;
+static int32_t s_adpcm_pred = 0;
+static int32_t s_adpcm_step_idx = 0;
+static int32_t s_adpcm_prev_sample = 0;
+static int s_adpcm_rate_hz = 16000;
+static bool s_adpcm_have_prev = false;
+static uint32_t s_adpcm_frames = 0;
+
 static void ring_push(const uint8_t *data, size_t len) {
     portENTER_CRITICAL(&s_ring_mux);
     for (size_t i = 0; i < len; i++) {
@@ -46,6 +72,105 @@ static void ring_push(const uint8_t *data, size_t len) {
         s_head = next;
     }
     portEXIT_CRITICAL(&s_ring_mux);
+}
+
+static inline void push_sample_i16(int16_t s) {
+    uint8_t b[2] = {(uint8_t)(s & 0xFF), (uint8_t)(((uint16_t)s >> 8) & 0xFF)};
+    ring_push(b, 2);
+}
+
+static inline void adpcm_emit_sample(int16_t cur) {
+    if (s_adpcm_rate_hz == 8000) {
+        int16_t mid = s_adpcm_have_prev
+            ? (int16_t)((s_adpcm_prev_sample + (int32_t)cur) >> 1)
+            : cur;
+        s_adpcm_prev_sample = cur;
+        s_adpcm_have_prev = true;
+        push_sample_i16(mid);
+    }
+    push_sample_i16(cur);
+}
+
+static inline int16_t adpcm_decode_nibble(uint8_t nibble) {
+    int32_t step = s_ima_step_table[s_adpcm_step_idx];
+    int32_t diff = step >> 3;
+    if (nibble & 1) diff += step >> 2;
+    if (nibble & 2) diff += step >> 1;
+    if (nibble & 4) diff += step;
+    if (nibble & 8) s_adpcm_pred -= diff;
+    else            s_adpcm_pred += diff;
+    if (s_adpcm_pred > 32767)  s_adpcm_pred = 32767;
+    if (s_adpcm_pred < -32768) s_adpcm_pred = -32768;
+    s_adpcm_step_idx += s_ima_index_table[nibble & 0x0F];
+    if (s_adpcm_step_idx < 0)  s_adpcm_step_idx = 0;
+    if (s_adpcm_step_idx > 88) s_adpcm_step_idx = 88;
+    return (int16_t)s_adpcm_pred;
+}
+
+void opus_bridge_adpcm_reset(int sample_rate_hz) {
+    portENTER_CRITICAL(&s_ring_mux);
+    s_head = 0;
+    s_tail = 0;
+    portEXIT_CRITICAL(&s_ring_mux);
+
+    portENTER_CRITICAL(&s_adpcm_mux);
+    s_adpcm_pred = 0;
+    s_adpcm_step_idx = 0;
+    s_adpcm_prev_sample = 0;
+    s_adpcm_have_prev = false;
+    s_adpcm_rate_hz = (sample_rate_hz == 8000) ? 8000 : 16000;
+    s_adpcm_frames = 0;
+    portEXIT_CRITICAL(&s_adpcm_mux);
+    ESP_LOGI(TAG, "ADPCM decoder reset (%d Hz -> 16 kHz USB)", s_adpcm_rate_hz);
+}
+
+void opus_bridge_adpcm_sync(int16_t pred, uint8_t step_idx) {
+    portENTER_CRITICAL(&s_adpcm_mux);
+    s_adpcm_pred = pred;
+    s_adpcm_step_idx = (step_idx > 88) ? 88 : step_idx;
+    portEXIT_CRITICAL(&s_adpcm_mux);
+}
+
+void opus_bridge_feed_adpcm_frame(const uint8_t *frame, size_t len, bool has_6byte_hdr) {
+    if (!frame || len == 0) {
+        return;
+    }
+
+    size_t offset = 0;
+    portENTER_CRITICAL(&s_adpcm_mux);
+    if (has_6byte_hdr) {
+        if (len <= 6) {
+            portEXIT_CRITICAL(&s_adpcm_mux);
+            return;
+        }
+        /* ATVV 6-byte header: [seq_hi, seq_lo, 0x00, pred_hi, pred_lo, step_idx] */
+        int16_t pred = (int16_t)(((uint16_t)frame[3] << 8) | frame[4]);
+        uint8_t step_idx = (frame[5] > 88) ? 88 : frame[5];
+        s_adpcm_pred = pred;
+        s_adpcm_step_idx = step_idx;
+        adpcm_emit_sample(pred);
+        offset = 6;
+    }
+
+    /* Decode high nibble first, then low nibble */
+    for (size_t i = offset; i < len; i++) {
+        uint8_t b = frame[i];
+        adpcm_emit_sample(adpcm_decode_nibble((uint8_t)((b >> 4) & 0x0F)));
+        adpcm_emit_sample(adpcm_decode_nibble((uint8_t)(b & 0x0F)));
+    }
+    s_adpcm_frames++;
+    uint32_t fcount = s_adpcm_frames;
+    int rate = s_adpcm_rate_hz;
+    portEXIT_CRITICAL(&s_adpcm_mux);
+
+    if (fcount == 1 || (fcount % 10) == 0) {
+        amoled_ui_set_opus_frames(fcount);
+    }
+    if (fcount == 1 || (fcount % 50) == 0) {
+        ESP_LOGI(TAG, "ADPCM ok=%lu len=%u rate=%dHz hdr6=%d",
+                 (unsigned long)fcount, (unsigned)len, rate, has_6byte_hdr ? 1 : 0);
+        amoled_ui_log("ADPCM %lu %dHZ", (unsigned long)fcount, rate);
+    }
 }
 
 size_t opus_bridge_read_pcm(uint8_t *out_buf, size_t max_bytes) {
